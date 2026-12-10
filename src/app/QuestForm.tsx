@@ -1,0 +1,126 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { QuestDatePicker } from "./QuestCalendar";
+import { createQuestId } from "./ids";
+import { DEFAULT_QUEST_ICON, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "./quests";
+
+export type Editor = { kind: "new" } | { kind: "edit"; quest: Quest };
+export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "recurrence">;
+
+export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor; onSave: (fields: QuestFields) => void; onCancel: () => void }) {
+  const quest = editor.kind === "edit" ? editor.quest : undefined;
+  const [error, setError] = useState("");
+  const [objectives, setObjectives] = useState<Objective[]>(quest?.objectives ?? []);
+  const [objectiveDescription, setObjectiveDescription] = useState("");
+  const [dueDate, setDueDate] = useState<string | null>(quest?.dueDate ?? null);
+  const [icon, setIcon] = useState<QuestIcon>(quest?.icon ?? DEFAULT_QUEST_ICON);
+  const [priority, setPriority] = useState<Priority>(quest?.priority ?? "normal");
+  const [recurrence, setRecurrence] = useState<Recurrence>(quest?.recurrence ?? "none");
+
+  function addObjective() {
+    const description = objectiveDescription.trim();
+    if (!description || objectives.length >= 50) return;
+    setObjectives(current => [...current, { id: createQuestId(), description, isComplete: false }]);
+    setObjectiveDescription("");
+  }
+
+  function toggleObjective(id: string) {
+    setObjectives(current => current.map(item => item.id === id ? { ...item, isComplete: !item.isComplete } : item));
+  }
+
+  function removeObjective(id: string) {
+    setObjectives(current => current.filter(item => item.id !== id));
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const questName = String(data.get("questName") ?? "").trim();
+    const description = String(data.get("description") ?? "").trim();
+    const section = String(data.get("section") ?? "").trim() || "Personal";
+    if (!questName || !description) { setError("Enter a quest name and description. Spaces alone do not count."); return; }
+    if (recurrence !== "none" && !dueDate) { setError("Choose a due date for a repeating quest."); return; }
+    if (objectiveDescription.trim() && objectives.length >= 50) { setError("A quest can have at most 50 objectives."); return; }
+    // An objective typed but not yet added is saved too.
+    const savedObjectives = objectiveDescription.trim()
+      ? [...objectives, { id: createQuestId(), description: objectiveDescription.trim(), isComplete: false }]
+      : objectives;
+    onSave({ questName, description, section, icon, objectives: savedObjectives, dueDate, priority, recurrence });
+  }
+
+  const errorId = error ? "form-error" : undefined;
+
+  return <form onSubmit={submit} className="quest-form">
+    <p className="eyebrow">Write your next chapter</p>
+    <h2>{quest ? "Edit quest" : "A new adventure"}</h2>
+
+    <label htmlFor="quest-name">Quest name <span>(required)</span></label>
+    <input autoFocus id="quest-name" name="questName" required maxLength={100} defaultValue={quest?.questName} placeholder="What will you accomplish?" aria-describedby={errorId} />
+
+    <label htmlFor="quest-description">Description <span>(required)</span></label>
+    <textarea id="quest-description" name="description" required maxLength={5000} rows={7} defaultValue={quest?.description} placeholder="Describe your goal and what it takes to complete it." aria-describedby={errorId} />
+
+    <label htmlFor="quest-section">Section <span>(optional)</span></label>
+    <input id="quest-section" name="section" maxLength={50} defaultValue={quest?.section} placeholder="Personal" />
+
+    <label htmlFor="quest-priority">Priority</label>
+    <select id="quest-priority" value={priority} onChange={event => setPriority(event.target.value as Priority)}>
+      <option value="low">Low</option>
+      <option value="normal">Normal</option>
+      <option value="high">High</option>
+    </select>
+
+    <fieldset className="icon-picker">
+      <legend>Quest icon <span>(choose one)</span></legend>
+      <div role="group" aria-label="Quest icon">
+        {QUEST_ICONS.map(option => <button key={option.value} type="button" className="icon-choice" aria-label={option.label} aria-pressed={icon === option.value} onClick={() => setIcon(option.value)}>{option.value}</button>)}
+      </div>
+    </fieldset>
+
+    <fieldset className="objective-editor">
+      <legend>Objectives <span>(optional)</span></legend>
+      <label htmlFor="objective-description">New objective</label>
+      <div className="objective-add">
+        <input
+          id="objective-description"
+          value={objectiveDescription}
+          maxLength={200}
+          placeholder="Add an objective"
+          onChange={event => setObjectiveDescription(event.target.value)}
+          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); addObjective(); } }}
+        />
+        <button type="button" disabled={!objectiveDescription.trim() || objectives.length >= 50} onClick={addObjective}>Add</button>
+      </div>
+      {objectives.length > 0 && <ul className="objective-editor-list">
+        {objectives.map(objective => <li key={objective.id}>
+          <label>
+            <input type="checkbox" checked={objective.isComplete} onChange={() => toggleObjective(objective.id)} />
+            <span>{objective.description}</span>
+          </label>
+          <button type="button" className="quiet-button" onClick={() => removeObjective(objective.id)}>Remove</button>
+        </li>)}
+      </ul>}
+    </fieldset>
+
+    <fieldset className="quest-date-editor">
+      <legend>Quest date <span>(optional)</span></legend>
+      <QuestDatePicker value={dueDate} onChange={setDueDate} />
+    </fieldset>
+
+    <label htmlFor="quest-recurrence">Repeat</label>
+    <select id="quest-recurrence" value={recurrence} onChange={event => setRecurrence(event.target.value as Recurrence)}>
+      <option value="none">Does not repeat</option>
+      <option value="daily">Daily</option>
+      <option value="weekly">Weekly</option>
+      <option value="monthly">Monthly</option>
+    </select>
+    <p className="form-help">Repeating quests require a date. Completing one keeps its history and creates one future quest with fresh objectives. Missed dates do not create a backlog.</p>
+
+    {error && <p id="form-error" role="alert">{error}</p>}
+    <div className="actions">
+      <button className="red-button" type="submit">{quest ? "Save changes" : "Accept quest"}</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+    </div>
+  </form>;
+}
