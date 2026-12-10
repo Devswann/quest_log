@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-:root { color-scheme: dark; --gold: #ffd100; --gold-light: #ffe58a; --leather: #4a2814; --leather-dark: #17100b; --stone: #2a2420; --ink: #24170e; --muted: #c0aa82; --parchment: #e8c78e; }
+:root { color-scheme: dark; --gold: #ffd100; --gold-light: #ffe58a; --leather: #4a2814; --leather-dark: #17100b; --stone: #2a2420; --ink: #24170e; --muted: #c0aa82; --parchment: #e8c78e; --quest-easy: #40c040; --quest-medium: #ffd100; --quest-hard: #ff4a3a; --quest-repeatable: #3fa9ff; }
 * { box-sizing: border-box; }
 body { margin: 0; background: radial-gradient(ellipse at 50% 0%, #47301d 0, #1d1510 42%, #090706 85%); color: #f4e6c7; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.55; min-height: 100vh; }
 button, input, textarea { font: inherit; }
@@ -159,3 +159,14 @@ progress::-moz-progress-bar { background: #e7b63f; border-radius: 3px; }
   .search-tools { margin-bottom: 14px; }
   .quest-layout { min-height: 0; }
 }
+
+/* Quest kind colours: classic quest-log convention. Always paired with a text label. */
+.quest-kind-easy { --kind: var(--quest-easy); }
+.quest-kind-medium { --kind: var(--quest-medium); }
+.quest-kind-hard { --kind: var(--quest-hard); }
+.quest-kind-repeatable { --kind: var(--quest-repeatable); }
+.quest-item { box-shadow: inset 3px 0 0 var(--kind, transparent); }
+.quest-item .quest-name { color: var(--kind); }
+.quest-item[aria-current=true] .quest-name { color: inherit; }
+.quest-kind-badge { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 4px 12px; border: 1px solid #7f6542; border-radius: 3px; background: linear-gradient(#2b1a10, #17100b); color: var(--kind); font-variant: small-caps; letter-spacing: .04em; font-size: .9rem; box-shadow: 0 1px 3px #0006; }
+.quest-kind-badge span { font-weight: bold; }

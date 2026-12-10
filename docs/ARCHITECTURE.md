@@ -83,14 +83,14 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 |---|---|---|
 | `id` | string | Stable identity (UUID). |
 | `questName` | string ≤100 | Required. |
-| `description` | string ≤5000 | Required today. **Planned (Phase 1):** optional, so "Clean the room" needs only a name. Old data is unaffected. |
+| `description` | string ≤5000 | Optional (may be empty), so "Clean the room" needs only a name. The Description heading is hidden when empty. |
 | `section` | string ≤50 | Grouping; blank becomes "Personal". |
 | `icon` | one of the quest icons | Unicode emoji, no game artwork. |
 | `isComplete` | boolean | |
 | `objectives` | `{ id, description, isComplete }[]` ≤50 | Quest can't complete until all are done. |
 | `dueDate` | `YYYY-MM-DD` \| null | Local calendar date. |
 | `priority` | low \| normal \| high | What to do first. |
-| `difficulty` | easy \| medium \| hard \| null | **Planned (Phase 1).** Drives colour of one-off quests. Old data → null. |
+| `difficulty` | easy \| medium \| hard \| null | Drives the colour of one-off quests. Optional; old data → null. |
 | `isArchived` | boolean | |
 | `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
@@ -159,11 +159,11 @@ All requests send `Authorization: Bearer <token>`; the token comes from the `QUE
 - Updating: pull the code on the server, then `docker compose up -d --build`.
 - Backups: a scheduled copy of the SQLite file from the mounted folder (cron), plus manual JSON export from the app.
 
-## 9. Theme and quest colours
+## 9. Theme and quest colours (Built)
 
 Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather and parchment tones). Quest colours follow the classic game convention:
 
-| Quest kind | Colour | Planned value (dark index) |
+| Quest kind | Colour | Value (`--quest-*` in `globals.css`) |
 |---|---|---|
 | One-off, easy | Green | `#40c040` |
 | One-off, medium, or no difficulty set | Yellow | `#ffd100` |
@@ -171,9 +171,10 @@ Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather an
 | Repeatable (daily, weekly, monthly, any repeat) | Blue | `#3fa9ff` |
 
 - Repeatable quests are blue whatever their difficulty; their difficulty still shows as a text label.
-- Colours apply to the quest name and marker in the index. The parchment panel needs darker versions of each for contrast (to be chosen in Phase 1 and checked against WCAG AA).
+- In the index, the quest name is coloured and a 3px stripe marks the left edge; the selected row keeps the stripe but uses light text for contrast on its gold highlight.
+- On the parchment panel, a dark leather badge shows the colour with "!" (one-off) or "↻" (repeatable) and the label, so the bright colours keep their contrast on the light background.
 - Colour never stands alone: difficulty and "Daily"/"Weekly" also appear as text.
-- The colour rule is a pure function in `quests.ts` (`questColour(quest)` → `"easy" | "medium" | "hard" | "repeatable"`), and CSS maps that to the actual colour.
+- The rule is a pure function in `quests.ts`: `questKind(quest)` → `"easy" | "medium" | "hard" | "repeatable"`, mapped to a `quest-kind-*` CSS class. `questKindLabel(quest)` gives the matching text ("Daily · Hard", "Easy", "Quest").
 
 ## 10. Roadmap
 
@@ -185,8 +186,8 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - `eslint-config-next` aligned with `next` (15.4.3).
 - Component split and these docs committed.
 
-**Phase 1 — Quest kinds and colours** (local only, small)
-- `difficulty` field with form input, label and filter.
+**Phase 1 — Quest kinds and colours** (done)
+- `difficulty` field with form input, label and index filter (including "Not set").
 - Colour rules from §9 in the index and details.
 - Optional description.
 

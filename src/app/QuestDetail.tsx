@@ -1,6 +1,6 @@
 import { Ref } from "react";
 import { formatQuestDate } from "./QuestCalendar";
-import { objectiveProgress, Quest } from "./quests";
+import { objectiveProgress, Quest, questKind, questKindLabel } from "./quests";
 
 export function QuestDetail({ quest, today, headingRef, onToggleComplete, onToggleObjective, onEdit, onArchive, onRestore }: {
   quest: Quest;
@@ -20,10 +20,13 @@ export function QuestDetail({ quest, today, headingRef, onToggleComplete, onTogg
   return <>
     <p className="eyebrow">{quest.section} <span aria-hidden="true"> / </span> {status} · {quest.priority} priority</p>
     <h2 ref={headingRef} tabIndex={-1}><span className="detail-icon" aria-hidden="true">{quest.icon}</span>{quest.questName}</h2>
+    <p className={`quest-kind-badge quest-kind-${questKind(quest)}`}><span aria-hidden="true">{quest.recurrence !== "none" ? "↻" : "!"}</span> {questKindLabel(quest)}</p>
     <div className="ornament" aria-hidden="true">◆</div>
 
-    <h3>Description</h3>
-    <p className="description">{quest.description}</p>
+    {quest.description && <>
+      <h3>Description</h3>
+      <p className="description">{quest.description}</p>
+    </>}
 
     {quest.dueDate && <p className="quest-date"><span aria-hidden="true">◆</span> Quest date: <time dateTime={quest.dueDate}>{formatQuestDate(quest.dueDate)}</time></p>}
     {isOverdue && <p className="overdue-label">Overdue — this quest is still waiting for you.</p>}

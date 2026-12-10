@@ -3,10 +3,10 @@
 import { FormEvent, useState } from "react";
 import { QuestDatePicker } from "./QuestCalendar";
 import { createQuestId } from "./ids";
-import { DEFAULT_QUEST_ICON, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "./quests";
+import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "./quests";
 
 export type Editor = { kind: "new" } | { kind: "edit"; quest: Quest };
-export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "recurrence">;
+export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "difficulty" | "recurrence">;
 
 export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor; onSave: (fields: QuestFields) => void; onCancel: () => void }) {
   const quest = editor.kind === "edit" ? editor.quest : undefined;
@@ -16,6 +16,7 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
   const [dueDate, setDueDate] = useState<string | null>(quest?.dueDate ?? null);
   const [icon, setIcon] = useState<QuestIcon>(quest?.icon ?? DEFAULT_QUEST_ICON);
   const [priority, setPriority] = useState<Priority>(quest?.priority ?? "normal");
+  const [difficulty, setDifficulty] = useState<Difficulty | null>(quest?.difficulty ?? null);
   const [recurrence, setRecurrence] = useState<Recurrence>(quest?.recurrence ?? "none");
 
   function addObjective() {
@@ -39,17 +40,18 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
     const questName = String(data.get("questName") ?? "").trim();
     const description = String(data.get("description") ?? "").trim();
     const section = String(data.get("section") ?? "").trim() || "Personal";
-    if (!questName || !description) { setError("Enter a quest name and description. Spaces alone do not count."); return; }
+    if (!questName) { setError("Enter a quest name. Spaces alone do not count."); return; }
     if (recurrence !== "none" && !dueDate) { setError("Choose a due date for a repeating quest."); return; }
     if (objectiveDescription.trim() && objectives.length >= 50) { setError("A quest can have at most 50 objectives."); return; }
     // An objective typed but not yet added is saved too.
     const savedObjectives = objectiveDescription.trim()
       ? [...objectives, { id: createQuestId(), description: objectiveDescription.trim(), isComplete: false }]
       : objectives;
-    onSave({ questName, description, section, icon, objectives: savedObjectives, dueDate, priority, recurrence });
+    onSave({ questName, description, section, icon, objectives: savedObjectives, dueDate, priority, difficulty, recurrence });
   }
 
   const errorId = error ? "form-error" : undefined;
+  const isRepeating = recurrence !== "none";
 
   return <form onSubmit={submit} className="quest-form">
     <p className="eyebrow">Write your next chapter</p>
@@ -58,8 +60,8 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
     <label htmlFor="quest-name">Quest name <span>(required)</span></label>
     <input autoFocus id="quest-name" name="questName" required maxLength={100} defaultValue={quest?.questName} placeholder="What will you accomplish?" aria-describedby={errorId} />
 
-    <label htmlFor="quest-description">Description <span>(required)</span></label>
-    <textarea id="quest-description" name="description" required maxLength={5000} rows={7} defaultValue={quest?.description} placeholder="Describe your goal and what it takes to complete it." aria-describedby={errorId} />
+    <label htmlFor="quest-description">Description <span>(optional)</span></label>
+    <textarea id="quest-description" name="description" maxLength={5000} rows={5} defaultValue={quest?.description} placeholder="Details, notes, or what success looks like." />
 
     <label htmlFor="quest-section">Section <span>(optional)</span></label>
     <input id="quest-section" name="section" maxLength={50} defaultValue={quest?.section} placeholder="Personal" />
@@ -70,6 +72,15 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
       <option value="normal">Normal</option>
       <option value="high">High</option>
     </select>
+
+    <label htmlFor="quest-difficulty">Difficulty <span>(optional)</span></label>
+    <select id="quest-difficulty" value={difficulty ?? ""} aria-describedby="difficulty-help" onChange={event => setDifficulty((event.target.value || null) as Difficulty | null)}>
+      <option value="">Not set</option>
+      {DIFFICULTIES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+    <p id="difficulty-help" className="form-help">{isRepeating
+      ? "Repeating quests always show blue; difficulty still appears as a label."
+      : "Sets the quest colour: easy is green, medium or not set is yellow, hard is red."}</p>
 
     <fieldset className="icon-picker">
       <legend>Quest icon <span>(choose one)</span></legend>

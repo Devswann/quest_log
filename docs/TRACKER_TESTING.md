@@ -12,7 +12,8 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 6. Export before testing replacement. Choose Replace my entire journal in the import preview, confirm it, and check Undo import before refreshing. Undo restores the previous whole journal, including replacing any edits made since import. A bad JSON file should show an error and make no changes.
 7. Create a daily quest with a date and an objective. Complete it: one completed occurrence should remain, and one future quest should appear with its objective unchecked. Reopen and recomplete the old occurrence: no extra successor should be created.
 8. Try weekly and monthly repeats. January 31 advances to February 28 (29 in a leap year); subsequent monthly dates use that clamped day. Completing an overdue quest advances from today's date, producing one future occurrence rather than a backlog. To stop repeating, edit the active occurrence to Does not repeat.
-9. Reload and verify content, archive status, priority, recurrence and objective progress. Filters intentionally reset after refresh. Try keyboard-only navigation, narrow mobile width and large text zoom.
+9. Create quests with each difficulty and one with Daily repeat. In the index, easy is green, medium or not set is yellow, hard is red and the daily is blue, each with a text label. The detail badge shows the same colour and label. A quest saved with only a name shows no Description heading. Filter by difficulty, including Not set.
+10. Reload and verify content, archive status, priority, recurrence and objective progress. Filters intentionally reset after refresh. Try keyboard-only navigation, narrow mobile width and large text zoom.
 
 ## How the implementation works
 
