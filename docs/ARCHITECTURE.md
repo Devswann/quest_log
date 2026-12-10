@@ -1,0 +1,224 @@
+# Quest Log architecture
+
+Status key: **Built** = in the code today · **Planned** = agreed, not built yet · **Open** = still to decide.
+
+## 1. Vision
+
+Quest Log is one person's all-in-one productivity tool, presented as a fantasy-MMO quest journal.
+
+- **Quests** are to-dos: "Clean the room", "Ship the parcel from the post office". Optional objectives, due date, priority and difficulty.
+- **Repeatable quests** are habits: daily ("Meditate"), weekly ("Review budget"), monthly, and other repeating patterns.
+- It runs on an **Android phone** and a **Windows PC**, with one shared journal.
+- Data lives on a **server at home**, and each device keeps a local copy so the app **works offline** and syncs when it can reach the server.
+- The look follows the classic quest-log UI: dark leather index, gold headings, parchment details, red buttons.
+
+Non-goals for now: multiple users, sharing, public hosting, push notifications.
+
+## 2. Big picture
+
+```
+ Android phone (browser / installed PWA)        Windows PC (browser)
+ ┌──────────────────────────────┐               ┌──────────────────────┐
+ │ React UI (Next.js page)      │               │ same app             │
+ │ Local copy: IndexedDB        │               │                      │
+ │ Outbox: changes not yet sent │               │                      │
+ └──────────────┬───────────────┘               └──────────┬───────────┘
+                │  HTTPS (Tailscale, Phase 4) / HTTP on Wi-Fi (Phase 2–3)
+                ▼                                          ▼
+        ┌────────────────────────────────────────────────────────┐
+        │ Home server: Next.js (`pnpm start`)                    │
+        │  ├─ serves the app pages                               │
+        │  └─ /api/v1/*  route handlers  ──►  SQLite file         │
+        └────────────────────────────────────────────────────────┘
+```
+
+One Next.js app does both jobs: it serves the pages and the API. One process and one database file make it easy to run, back up and understand.
+
+## 3. Decisions
+
+| # | Decision | Why | Status |
+|---|---|---|---|
+| D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Planned |
+| D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Planned |
+| D3 | API lives in the same Next.js app under `/api/v1` | One thing to deploy. Route handlers are plain TypeScript. | Planned |
+| D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
+| D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Planned |
+| D6 | Repeating-quest successor IDs are **derived from the completed quest's ID** | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. | Planned |
+| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. Phones only install a web app and load it offline over HTTPS; Tailscale provides HTTPS and private remote access without opening the router. | Planned |
+| D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Planned |
+| D9 | **Progressive Web App** rather than a native Android app | One codebase; installs to the home screen; works offline via a service worker. | Planned |
+| D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built (storage) / Planned (API) |
+| D11 | **pnpm** is the package manager, version pinned in `package.json` | Owner preference. | Built |
+| D12 | Archive instead of delete | Nothing is lost by accident; sync never has to handle deletions. | Built |
+| D13 | Run on the home server (Ubuntu Server) with **Docker Compose** | Docker is already installed; one file describes the app, its port and where the database lives; restarts automatically. | Planned |
+| D14 | Track **streaks** for repeatable quests, as the base for a later **XP system** | Owner wants XP with streak multipliers. A missed day breaks the streak; the quest still rolls forward to one next occurrence (no backlog). | Planned |
+
+## 4. Code map (today)
+
+All app code is in `src/app/`.
+
+| File | Role |
+|---|---|
+| `page.tsx`, `layout.tsx` | The single route and HTML shell. |
+| `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
+| `QuestIndex.tsx` | Left panel: views, search, filters, grouped list with progress. |
+| `QuestDetail.tsx` | Right panel: quest details and actions; empty state. |
+| `QuestForm.tsx` | Create/edit form. |
+| `QuestCalendar.tsx` | Date picker and month calendar. |
+| `QuestBackup.tsx` | JSON export/import with preview. |
+| `UndoNotice.tsx` | Undo banner. |
+| `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
+| `useToday.ts` | Today's local date, kept fresh. |
+| `quests.ts` | **Pure logic**: types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, merge. Unit-tested. |
+| `ids.ts` | ID generation. |
+| `globals.css` | Theme and layout. |
+
+Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` → derived lists and selected quest → `QuestIndex` / `QuestDetail` → user action → handler in `QuestSection` → new `quests` array → saved.
+
+## 5. Data model
+
+### Quest (Built, with Planned additions marked)
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Stable identity (UUID). |
+| `questName` | string ≤100 | Required. |
+| `description` | string ≤5000 | Required today. **Planned (Phase 1):** optional, so "Clean the room" needs only a name. Old data is unaffected. |
+| `section` | string ≤50 | Grouping; blank becomes "Personal". |
+| `icon` | one of the quest icons | Unicode emoji, no game artwork. |
+| `isComplete` | boolean | |
+| `objectives` | `{ id, description, isComplete }[]` ≤50 | Quest can't complete until all are done. |
+| `dueDate` | `YYYY-MM-DD` \| null | Local calendar date. |
+| `priority` | low \| normal \| high | What to do first. |
+| `difficulty` | easy \| medium \| hard \| null | **Planned (Phase 1).** Drives colour of one-off quests. Old data → null. |
+| `isArchived` | boolean | |
+| `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
+| `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
+| `createdAt` | ISO timestamp | **Planned (Phase 2).** Old data → import time. |
+| `updatedAt` | ISO timestamp | **Planned (Phase 2).** Set on every change; used by sync. |
+
+Validation and defaults live in `decodeQuests`. The server uses the same function, so client and server agree on what a valid quest is.
+
+### Recurrence (Built)
+
+Completing a repeating quest keeps it as history and creates one new occurrence: same fields, unchecked objectives, next date from the later of its due date or today. Monthly dates clamp to month end. No backlog is created for missed days.
+
+### Implementation notes (Built)
+
+- Dates: validation works in UTC; display and "today" use the device's local date. Stored dates are parsed as `YYYY-MM-DDT00:00:00` (local) for display to avoid off-by-one shifts.
+- Views: Today/Upcoming/Overdue show only unfinished, unarchived quests. The calendar shows only dated, unarchived quests.
+- `nextOccurrenceId` stops a reopened-then-recompleted occurrence from creating a second successor. To end a series, set the active occurrence to "Does not repeat" or archive it.
+- A completed quest reopens automatically if an objective is unchecked or an unfinished one is added.
+- Import merge keeps the existing quest when IDs match; replace needs explicit confirmation. Undo import is an in-memory snapshot, lost on refresh or the next import. Undo archive remembers only the last archived ID.
+- Limits: 10,000 quests per journal, 5 MB import file, 50 objectives of ≤200 characters.
+
+## 6. Server and database (Planned, Phase 2)
+
+SQLite file at the path in `QUEST_LOG_DB` (default `./data/quest-log.db`, git-ignored).
+
+```sql
+-- migrations/001_init.sql
+CREATE TABLE quests (
+  id          TEXT PRIMARY KEY,
+  data        TEXT NOT NULL,      -- the whole quest as JSON
+  updated_at  TEXT NOT NULL,      -- copy of data.updatedAt, for conflict checks
+  revision    INTEGER NOT NULL    -- server counter value when last written
+);
+CREATE INDEX quests_revision ON quests(revision);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); -- e.g. current revision, schema version
+```
+
+Storing each quest as a JSON document means new optional fields need **no database migration**, only a default in `decodeQuests`. Migrations are numbered SQL files, applied once at startup and recorded in `meta`.
+
+### API v1
+
+All requests send `Authorization: Bearer <token>`; the token comes from the `QUEST_LOG_TOKEN` env var.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/v1/health` | Is the server up? (no token needed) |
+| `POST /api/v1/sync` | Body `{ since: number, changes: Quest[] }`. Server applies each change if its `updatedAt` is newer than or equal to the stored one, then returns `{ revision: number, quests: Quest[] }` with everything written after `since`. |
+| `GET /api/v1/export` | Full journal in the existing backup format. |
+
+`sync` is the only endpoint the app needs: sending nothing with `since: 0` downloads everything; sending changes uploads them. Requests and responses are validated on both sides.
+
+## 7. Offline sync client (Planned, Phase 3)
+
+- The journal moves from `localStorage` to **IndexedDB** (more space, structured, works in service workers).
+- Each local edit sets `updatedAt`, saves locally and adds the quest ID to an **outbox**.
+- Sync runs on app open, window focus, coming back online, a few seconds after edits, and every few minutes while open.
+- A sync sends the outbox and `lastRevision`, applies what comes back (skipping quests edited locally since the request was sent), then clears the sent outbox entries.
+- The footer shows the state: "Synced", "3 changes waiting", "Offline", "Server unreachable".
+- First run on a device that has an existing `localStorage` journal uploads it as changes (a merge, so nothing is lost), then keeps the old key as a backup.
+
+## 8. Hosting at home (Planned, Phase 2 and 4)
+
+- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the app (`pnpm build`) and runs `pnpm start -H 0.0.0.0` (listen on the network, not just the machine itself). A `docker-compose.yml` publishes port 3000, mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
+- Phase 2–3: devices open `http://<server-ip>:3000` on home Wi-Fi.
+- Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The phone installs the app from that address.
+- Updating: pull the code on the server, then `docker compose up -d --build`.
+- Backups: a scheduled copy of the SQLite file from the mounted folder (cron), plus manual JSON export from the app.
+
+## 9. Theme and quest colours
+
+Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather and parchment tones). Quest colours follow the classic game convention:
+
+| Quest kind | Colour | Planned value (dark index) |
+|---|---|---|
+| One-off, easy | Green | `#40c040` |
+| One-off, medium, or no difficulty set | Yellow | `#ffd100` |
+| One-off, hard | Red | `#ff4a3a` |
+| Repeatable (daily, weekly, monthly, any repeat) | Blue | `#3fa9ff` |
+
+- Repeatable quests are blue whatever their difficulty; their difficulty still shows as a text label.
+- Colours apply to the quest name and marker in the index. The parchment panel needs darker versions of each for contrast (to be chosen in Phase 1 and checked against WCAG AA).
+- Colour never stands alone: difficulty and "Daily"/"Weekly" also appear as text.
+- The colour rule is a pure function in `quests.ts` (`questColour(quest)` → `"easy" | "medium" | "hard" | "repeatable"`), and CSS maps that to the actual colour.
+
+## 10. Roadmap
+
+Tests for each phase are proposed and agreed with the owner before they're written.
+
+**Phase 0 — Housekeeping** (done)
+- Switched to pnpm: `pnpm-lock.yaml`, version pinned, docs updated.
+- Removed unused `required`, `sass`, `autoprefixer` and `tailwind.config.js`. Tailwind itself stays: `globals.css` uses its base CSS reset, and removing it would change the look.
+- `eslint-config-next` aligned with `next` (15.4.3).
+- Component split and these docs committed.
+
+**Phase 1 — Quest kinds and colours** (local only, small)
+- `difficulty` field with form input, label and filter.
+- Colour rules from §9 in the index and details.
+- Optional description.
+
+**Phase 2 — Server and database**
+- `createdAt`/`updatedAt` fields; deterministic successor IDs (D6).
+- SQLite setup and migrations, `/api/v1/health`, `/sync`, `/export`, token check.
+- `Dockerfile` and `docker-compose.yml`; run on the home server over Wi-Fi.
+
+**Phase 3 — Offline sync client**
+- IndexedDB store, outbox, sync triggers, status in the footer, one-time upload of the old local journal.
+
+**Phase 4 — Phone install and remote access**
+- Web app manifest, icons, service worker for offline loading.
+- Tailscale HTTPS; install on Android.
+
+**Phase 5 — Habits**
+- Repeat patterns: every N days (2, 3, …) and chosen weekdays (Mon/Wed/Fri).
+- Streaks: consecutive on-time completions per habit; a missed occurrence resets it. Needs a way to link all occurrences of one habit (for example a `seriesId`), to be agreed when we get there.
+- Reminders and notifications (later).
+
+**Phase 6 — XP** (idea)
+- XP per completed quest, with multipliers for daily streak milestones. Rules to be designed with the owner.
+
+## 11. Answered questions
+
+| Question | Answer | Where it went |
+|---|---|---|
+| Home server OS, Docker? | Ubuntu Server, Docker installed | D13, §8 |
+| What are "repetition quests"? | Every 2 or 3 days, every Mon/Wed/Fri, etc. | §5 `recurrence`, Phase 5 |
+| Optional description? | Yes | §5 `description`, Phase 1 |
+| Missed daily: roll forward or break a streak? | Track streaks, leading to an XP system with streak multipliers | D14, Phases 5–6 |
+
+## 12. Open questions
+
+None right now. Data-format questions are raised as each phase reaches them.

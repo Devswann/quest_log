@@ -4,14 +4,14 @@ A one-page personal quest journal inspired by classic fantasy game interfaces: a
 
 ## Run locally
 
-Use Node.js 22 or 24 and npm. This iteration was checked with Node 24.
+Use Node.js 24 and pnpm (the version is pinned in `package.json`; `corepack enable` installs it).
 
 ```sh
-npm ci
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Visit http://localhost:3000. For a production preview, run `npm run build`, then `npm start`.
+Visit http://localhost:3000. For a production preview, run `pnpm build`, then `pnpm start`.
 
 ## Features
 
@@ -34,10 +34,10 @@ Visit http://localhost:3000. For a production preview, run `npm run build`, then
 ## Validation
 
 ```sh
-npm run lint
-npm run typecheck
-npm test
-npm run build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
 See [the learning walkthrough](docs/WALKTHROUGH.md) for the implementation and a hands-on acceptance checklist.

@@ -1,6 +1,6 @@
 # Test the expanded Quest Log
 
-Use `npm run dev` for development, or `npm run build` followed by `npm start` for production. The review preview created during implementation uses http://localhost:3010. Different ports have separate localStorage, so your existing journal on port 3001 does not automatically appear on 3010. Export/import moves journals between them.
+Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for production. The review preview created during implementation uses http://localhost:3010. Different ports have separate localStorage, so your existing journal on port 3001 does not automatically appear on 3010. Export/import moves journals between them.
 
 ## A useful testing sequence
 
