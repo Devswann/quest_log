@@ -1,7 +1,8 @@
 "use client";
 
 import { ChangeEvent, useRef, useState } from "react";
-import { decodeQuests, encodeQuests, localDate, mergeQuests, Quest } from "./quests";
+import { localDate } from "@/lib/dates";
+import { decodeQuests, encodeQuests, mergeQuests, Quest } from "@/lib/quests";
 
 function download(quests: Quest[]) {
   const url = URL.createObjectURL(new Blob([encodeQuests(quests)], { type: "application/json" }));

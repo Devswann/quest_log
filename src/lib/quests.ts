@@ -1,3 +1,5 @@
+import { isValidDate } from "./dates";
+
 export type Objective = {
   id: string;
   description: string;
@@ -74,16 +76,6 @@ export const starterQuests: Quest[] = [{
   nextOccurrenceId: null,
 }];
 
-export function isValidDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-export function localDate(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
 export function encodeQuests(quests: Quest[]) {
   return JSON.stringify({ version: 1, quests }, null, 2);
 }
@@ -92,7 +84,7 @@ export function objectiveProgress(quest: Quest) {
   return { complete: quest.objectives.filter(item => item.isComplete).length, total: quest.objectives.length };
 }
 
-// Drives the quest colour: repeatable quests are blue; one-off quests are
+// Drives the quest color: repeatable quests are blue; one-off quests are
 // green/yellow/red by difficulty, and yellow when no difficulty is set.
 export type QuestKind = Difficulty | "repeatable";
 export function questKind(quest: Quest): QuestKind {
@@ -100,7 +92,7 @@ export function questKind(quest: Quest): QuestKind {
   return quest.difficulty ?? "medium";
 }
 
-// Text that goes with the colour, so colour never carries meaning alone: "Daily · Hard", "Easy", "Quest".
+// Text that goes with the color, so color never carries meaning alone: "Daily · Hard", "Easy", "Quest".
 export function questKindLabel(quest: Quest): string {
   const difficulty = DIFFICULTIES.find(item => item.value === quest.difficulty)?.label;
   if (quest.recurrence !== "none") return [RECURRENCE_LABELS[quest.recurrence], difficulty].filter(Boolean).join(" · ");

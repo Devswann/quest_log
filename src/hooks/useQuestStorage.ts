@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { decodeQuests, encodeQuests, Quest, starterQuests, STORAGE_KEY } from "./quests";
+import { decodeQuests, encodeQuests, Quest, starterQuests, STORAGE_KEY } from "@/lib/quests";
 
 export type StorageStatus = "loading" | "ready" | "blocked";
 

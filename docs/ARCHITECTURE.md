@@ -52,14 +52,27 @@ One Next.js app does both jobs: it serves the pages and the API. One process and
 | D12 | Archive instead of delete | Nothing is lost by accident; sync never has to handle deletions. | Built |
 | D13 | Run on the home server (Ubuntu Server) with **Docker Compose** | Docker is already installed; one file describes the app, its port and where the database lives; restarts automatically. | Planned |
 | D14 | Track **streaks** for repeatable quests, as the base for a later **XP system** | Owner wants XP with streak multipliers. A missed day breaks the streak; the quest still rolls forward to one next occurrence (no backlog). | Planned |
+| D15 | Code is grouped by **where it can run**: `lib/` (anywhere), `hooks/` and `components/` (browser), `app/` (routes); files are named by topic, never a catch-all `shared.ts` | The Phase 2 server imports `lib/` to validate synced data, so lib must never pull in browser-only React code. Topic names keep files findable as the app grows. | Built |
+| D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
 
 ## 4. Code map (today)
 
-All app code is in `src/app/`.
+The folder a file sits in says where it can run (D15).
 
-| File | Role |
+| Folder / file | Role |
 |---|---|
-| `page.tsx`, `layout.tsx` | The single route and HTML shell. |
+| **`src/app/`** | Next.js routes only. |
+| `page.tsx`, `layout.tsx` | The single page and HTML shell. |
+| `globals.css` | Theme and layout. |
+| `api/v1/…` | Server endpoints (Phase 2). |
+| **`src/lib/`** | Plain TypeScript, safe on browser and server. Unit-tested. |
+| `quests.ts` | Quest types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, quest kind/color rule, merge. |
+| `dates.ts` | `YYYY-MM-DD` validation, today's local date, local parsing, display formatting. |
+| `ids.ts` | ID generation. |
+| **`src/hooks/`** | React hooks, browser only. |
+| `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
+| `useToday.ts` | Today's local date, kept fresh. |
+| **`src/components/`** | UI, browser only. |
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
 | `QuestIndex.tsx` | Left panel: views, search, filters, grouped list with progress. |
 | `QuestDetail.tsx` | Right panel: quest details and actions; empty state. |
@@ -67,11 +80,6 @@ All app code is in `src/app/`.
 | `QuestCalendar.tsx` | Date picker and month calendar. |
 | `QuestBackup.tsx` | JSON export/import with preview. |
 | `UndoNotice.tsx` | Undo banner. |
-| `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
-| `useToday.ts` | Today's local date, kept fresh. |
-| `quests.ts` | **Pure logic**: types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, merge. Unit-tested. |
-| `ids.ts` | ID generation. |
-| `globals.css` | Theme and layout. |
 
 Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` → derived lists and selected quest → `QuestIndex` / `QuestDetail` → user action → handler in `QuestSection` → new `quests` array → saved.
 
@@ -90,7 +98,7 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 | `objectives` | `{ id, description, isComplete }[]` ≤50 | Quest can't complete until all are done. |
 | `dueDate` | `YYYY-MM-DD` \| null | Local calendar date. |
 | `priority` | low \| normal \| high | What to do first. |
-| `difficulty` | easy \| medium \| hard \| null | Drives the colour of one-off quests. Optional; old data → null. |
+| `difficulty` | easy \| medium \| hard \| null | Drives the color of one-off quests. Optional; old data → null. |
 | `isArchived` | boolean | |
 | `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
@@ -159,11 +167,11 @@ All requests send `Authorization: Bearer <token>`; the token comes from the `QUE
 - Updating: pull the code on the server, then `docker compose up -d --build`.
 - Backups: a scheduled copy of the SQLite file from the mounted folder (cron), plus manual JSON export from the app.
 
-## 9. Theme and quest colours (Built)
+## 9. Theme and quest colors (Built)
 
-Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather and parchment tones). Quest colours follow the classic game convention:
+Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather and parchment tones). Quest colors follow the classic game convention:
 
-| Quest kind | Colour | Value (`--quest-*` in `globals.css`) |
+| Quest kind | Color | Value (`--quest-*` in `globals.css`) |
 |---|---|---|
 | One-off, easy | Green | `#40c040` |
 | One-off, medium, or no difficulty set | Yellow | `#ffd100` |
@@ -171,9 +179,9 @@ Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather an
 | Repeatable (daily, weekly, monthly, any repeat) | Blue | `#3fa9ff` |
 
 - Repeatable quests are blue whatever their difficulty; their difficulty still shows as a text label.
-- In the index, the quest name is coloured and a 3px stripe marks the left edge; the selected row keeps the stripe but uses light text for contrast on its gold highlight.
-- On the parchment panel, a dark leather badge shows the colour with "!" (one-off) or "↻" (repeatable) and the label, so the bright colours keep their contrast on the light background.
-- Colour never stands alone: difficulty and "Daily"/"Weekly" also appear as text.
+- In the index, the quest name is colored and a 3px stripe marks the left edge; the selected row keeps the stripe but uses light text for contrast on its gold highlight.
+- On the parchment panel, a dark leather badge shows the color with "!" (one-off) or "↻" (repeatable) and the label, so the bright colors keep their contrast on the light background.
+- Color never stands alone: difficulty and "Daily"/"Weekly" also appear as text.
 - The rule is a pure function in `quests.ts`: `questKind(quest)` → `"easy" | "medium" | "hard" | "repeatable"`, mapped to a `quest-kind-*` CSS class. `questKindLabel(quest)` gives the matching text ("Daily · Hard", "Easy", "Quest").
 
 ## 10. Roadmap
@@ -186,9 +194,9 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - `eslint-config-next` aligned with `next` (15.4.3).
 - Component split and these docs committed.
 
-**Phase 1 — Quest kinds and colours** (done)
+**Phase 1 — Quest kinds and colors** (done)
 - `difficulty` field with form input, label and index filter (including "Not set").
-- Colour rules from §9 in the index and details.
+- Color rules from §9 in the index and details.
 - Optional description.
 
 **Phase 2 — Server and database**

@@ -2,8 +2,8 @@
 
 import { FormEvent, useState } from "react";
 import { QuestDatePicker } from "./QuestCalendar";
-import { createQuestId } from "./ids";
-import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "./quests";
+import { createQuestId } from "@/lib/ids";
+import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "@/lib/quests";
 
 export type Editor = { kind: "new" } | { kind: "edit"; quest: Quest };
 export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "difficulty" | "recurrence">;
@@ -80,7 +80,7 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
     </select>
     <p id="difficulty-help" className="form-help">{isRepeating
       ? "Repeating quests always show blue; difficulty still appears as a label."
-      : "Sets the quest colour: easy is green, medium or not set is yellow, hard is red."}</p>
+      : "Sets the quest color: easy is green, medium or not set is yellow, hard is red."}</p>
 
     <fieldset className="icon-picker">
       <legend>Quest icon <span>(choose one)</span></legend>

@@ -3,12 +3,21 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import ts from 'typescript';
 import vm from 'node:vm';
-const output = ts.transpileModule(fs.readFileSync('src/app/quests.ts', 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
-}).outputText;
-const context = { exports: {} };
-vm.runInNewContext(output, context);
-const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, nextQuestDate, mergeQuests, isValidDate, objectiveProgress, questKind, questKindLabel } = context.exports;
+import path from 'node:path';
+
+// Loads a src/lib module (and its relative imports) without a build step.
+const loaded = new Map();
+function load(file) {
+  const full = path.resolve(file);
+  if (loaded.has(full)) return loaded.get(full);
+  const output = ts.transpileModule(fs.readFileSync(full, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const context = { exports: {}, require: specifier => load(path.join(path.dirname(full), `${specifier}.ts`)) };
+  loaded.set(full, context.exports);
+  vm.runInNewContext(output, context);
+  return context.exports;
+}
+const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, nextQuestDate, mergeQuests, objectiveProgress, questKind, questKindLabel } = load('src/lib/quests.ts');
+const { isValidDate } = load('src/lib/dates.ts');
 const encode = quests => JSON.stringify({ version: 1, quests });
 test('restores quest content and completion without changing identity', () => {
   const quest = { ...starterQuests[0], isComplete: true };

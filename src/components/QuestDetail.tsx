@@ -1,6 +1,6 @@
 import { Ref } from "react";
-import { formatQuestDate } from "./QuestCalendar";
-import { objectiveProgress, Quest, questKind, questKindLabel } from "./quests";
+import { formatQuestDate } from "@/lib/dates";
+import { objectiveProgress, Quest, questKind, questKindLabel } from "@/lib/quests";
 
 export function QuestDetail({ quest, today, headingRef, onToggleComplete, onToggleObjective, onEdit, onArchive, onRestore }: {
   quest: Quest;

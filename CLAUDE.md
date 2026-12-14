@@ -20,35 +20,45 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 
 ## How we work
 
-- **Tests are agreed first.** Before writing a new test, say what behaviour it protects and why it is worth having, and wait for the owner's OK. Keeping existing tests passing needs no discussion.
-- **Summarise every change.** End each piece of work with a short plain-language summary: what changed, why, how it was checked, anything left open.
+- **Tests are agreed first.** Before writing a new test, say what behavior it protects and why it is worth having, and wait for the owner's OK. Keeping existing tests passing needs no discussion.
+- **Summarize every change.** End each piece of work with a short plain-language summary: what changed, why, how it was checked, anything left open.
 - **Explain, don't just do.** The owner is learning the codebase; give the reason behind a design choice in a sentence.
-- **Ask when a decision is theirs** (new behaviour, data format, look and feel). Pick sensible defaults for purely technical details and mention them.
+- **Ask when a decision is theirs** (new behavior, data format, look and feel). Pick sensible defaults for purely technical details and mention them.
+- **US English spelling everywhere**: code, comments, UI text, docs, commit messages and replies. Write color, behavior, organize, summarize, canceled, gray. Exception: names fixed by a standard, such as the HTML attribute `aria-labelledby`.
 
 ## Rules for the code
 
-1. **One source of truth.** Store what the user changes; calculate everything else (counts, filtered lists, colours, progress) during render. No duplicate state that can drift.
-2. **Additive data changes need no version bump.** A new optional field gets a default when old data is read (see `decodeQuests` in `src/app/quests.ts`) and is added to the API and database as-is. Bump a version only for a breaking change:
+1. **One source of truth.** Store what the user changes; calculate everything else (counts, filtered lists, colors, progress) during render. No duplicate state that can drift.
+2. **Additive data changes need no version bump.** A new optional field gets a default when old data is read (see `decodeQuests` in `src/lib/quests.ts`) and is added to the API and database as-is. Bump a version only for a breaking change:
    - API: routes live under `/api/v1/…`. Create `/api/v2/…` only when existing clients would break (renamed or removed fields, changed meaning, changed sync rules). Keep v1 working until every device is updated.
    - Local storage: `{ version: 1, quests }`. Same rule.
    - Database: every schema change is a numbered migration file, additive or not.
 3. **Validate everything from outside.** Browser storage, imported files, API requests and API responses are untrusted input; decode and check them before use.
 4. **Archive, don't delete.** Quests are archived and can be restored. No permanent deletion without an explicit decision from the owner.
-5. **Pure logic lives in `src/app/quests.ts`** (or another plain `.ts` module) so it can be unit-tested without a browser. Components display data and call handlers.
-6. **Keep the theme.** Follow the palette in `src/app/globals.css` and the quest colour rules in ARCHITECTURE.md. Colour never carries meaning alone: always pair it with text or an icon.
+5. **Pure logic lives in `src/lib/`** so it can be unit-tested without a browser and imported by the server. Components display data and call handlers.
+8. **Folders say where code can run.**
+   - `src/lib/`: plain TypeScript, safe on browser **and** server. No React, no `window`/`localStorage`, no `"use client"`. Import other lib files with relative paths (`./dates`) so tests can load them.
+   - `src/hooks/`: React hooks, browser only.
+   - `src/components/`: UI components, browser only.
+   - `src/app/`: Next.js routes only (pages, layout, `globals.css`, and later `api/`).
+   - Elsewhere, import across folders with the `@/` alias (`@/lib/quests`).
+   - Name files by what they're about (`dates.ts`), never a catch-all like `shared.ts` or `utils.ts`.
+6. **Keep the theme.** Follow the palette in `src/app/globals.css` and the quest color rules in ARCHITECTURE.md. Color never carries meaning alone: always pair it with text or an icon.
 7. **Accessible by default.** Real labels, visible focus, keyboard support, 44px touch targets, `aria-live` announcements for actions.
 
 ## Where changes go
 
 | Change | Where |
 |---|---|
-| New saved quest field | `Quest` type + default in `decodeQuests` (`quests.ts`), form input in `QuestForm.tsx`, display in `QuestDetail.tsx` / `QuestIndex.tsx`; later also the DB migration and API validation |
-| New rule or calculation (filters, dates, recurrence, colours) | Pure function in `quests.ts`, called from components |
-| Something new shown about a quest | `QuestDetail.tsx` (right panel) or `QuestIndex.tsx` (left list) |
-| New action on a quest (button) | Handler function in `QuestSection.tsx`, passed to the panel as an `on…` prop |
-| Saving / loading / syncing | `useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
-| Look and feel | `globals.css` |
-| Server endpoints | `src/app/api/v1/…/route.ts` (planned) |
+| New saved quest field | `Quest` type + default in `decodeQuests` (`lib/quests.ts`), form input in `components/QuestForm.tsx`, display in `components/QuestDetail.tsx` / `QuestIndex.tsx`; later also the DB migration and API validation |
+| New quest rule (filters, recurrence, colors) | Pure function in `lib/quests.ts`, called from components |
+| Date parsing, formatting or date math | `lib/dates.ts` |
+| A new general topic used in several places | A new, specifically named file in `lib/` (plain functions) or `hooks/` (React hooks) |
+| Something new shown about a quest | `components/QuestDetail.tsx` (right panel) or `components/QuestIndex.tsx` (left list) |
+| New action on a quest (button) | Handler function in `components/QuestSection.tsx`, passed to the panel as an `on…` prop |
+| Saving / loading / syncing | `hooks/useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
+| Look and feel | `app/globals.css` |
+| Server endpoints | `app/api/v1/…/route.ts` (planned) |
 
 ## Docs
 

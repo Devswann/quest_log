@@ -1,4 +1,4 @@
-import { DIFFICULTIES, filterQuests, INITIAL_FILTERS, matchesView, objectiveProgress, Quest, QuestFilters, QUEST_ICONS, questKind, questKindLabel, QuestView } from "./quests";
+import { DIFFICULTIES, filterQuests, INITIAL_FILTERS, matchesView, objectiveProgress, Quest, QuestFilters, QUEST_ICONS, questKind, questKindLabel, QuestView } from "@/lib/quests";
 
 const views: { value: QuestView; label: string }[] = [
   { value: "active", label: "Active" }, { value: "completed", label: "Completed" },
