@@ -8,7 +8,7 @@ const output = ts.transpileModule(fs.readFileSync('src/app/quests.ts', 'utf8'), 
 }).outputText;
 const context = { exports: {} };
 vm.runInNewContext(output, context);
-const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, nextQuestDate, mergeQuests, isValidDate, objectiveProgress } = context.exports;
+const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, nextQuestDate, mergeQuests, isValidDate, objectiveProgress, questKind, questKindLabel } = context.exports;
 const encode = quests => JSON.stringify({ version: 1, quests });
 test('restores quest content and completion without changing identity', () => {
   const quest = { ...starterQuests[0], isComplete: true };
@@ -136,4 +136,42 @@ test('merge keeps matching IDs and imports new quests including archive history'
   assert.equal(merged.length, 2);
   assert.equal(merged[0].questName, source[0].questName);
   assert.equal(merged[1].isArchived, true);
+});
+
+test('loads quests saved before difficulty existed, rejects bad difficulty, accepts empty description', () => {
+  const legacy = { ...starterQuests[0] };
+  delete legacy.difficulty;
+  assert.equal(decodeQuests(encode([legacy]))[0].difficulty, null);
+  assert.equal(decodeQuests(encode([{ ...starterQuests[0], difficulty: 'hard' }]))[0].difficulty, 'hard');
+  for (const difficulty of ['extreme', 3, '']) {
+    assert.throws(() => decodeQuests(encode([{ ...starterQuests[0], difficulty }])));
+  }
+  assert.equal(decodeQuests(encode([{ ...starterQuests[0], description: '' }]))[0].description, '');
+});
+
+test('repeating quests are blue whatever their difficulty; unset difficulty counts as yellow', () => {
+  const base = starterQuests[0];
+  assert.equal(questKind({ ...base, difficulty: 'easy' }), 'easy');
+  assert.equal(questKind({ ...base, difficulty: 'hard' }), 'hard');
+  assert.equal(questKind({ ...base, difficulty: null }), 'medium');
+  for (const recurrence of ['daily', 'weekly', 'monthly']) {
+    assert.equal(questKind({ ...base, recurrence, dueDate: '2026-12-13', difficulty: 'hard' }), 'repeatable');
+  }
+  assert.equal(questKindLabel({ ...base, recurrence: 'daily', difficulty: 'hard' }), 'Daily · Hard');
+  assert.equal(questKindLabel({ ...base, recurrence: 'weekly', difficulty: null }), 'Weekly');
+  assert.equal(questKindLabel({ ...base, difficulty: 'easy' }), 'Easy');
+  assert.equal(questKindLabel({ ...base, difficulty: null }), 'Quest');
+});
+
+test('difficulty filter matches one level, or only quests with no difficulty for "none"', () => {
+  const base = starterQuests[0];
+  const quests = [
+    { ...base, id: 'easy', difficulty: 'easy' },
+    { ...base, id: 'hard', difficulty: 'hard' },
+    { ...base, id: 'unset', difficulty: null },
+  ];
+  const ids = difficulty => Array.from(filterQuests(quests, { ...INITIAL_FILTERS, difficulty }, '2026-12-13'), q => q.id);
+  assert.deepEqual(ids(''), ['easy', 'hard', 'unset']);
+  assert.deepEqual(ids('hard'), ['hard']);
+  assert.deepEqual(ids('none'), ['unset']);
 });
