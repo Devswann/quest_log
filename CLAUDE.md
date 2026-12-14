@@ -11,7 +11,10 @@ The package manager is **pnpm** (version pinned in `package.json`). Never use np
 | Task | Command |
 |---|---|
 | Develop | `pnpm dev` |
-| Production (what the home server runs) | `pnpm build` then `pnpm start` |
+| Production build (static files in `out/`) | `pnpm build` |
+| Serve the production build locally | `pnpm start` (port 3000) |
+| Android: rebuild UI and copy into the app | `pnpm android:sync` |
+| Android: open the project in Android Studio | `pnpm android:open` |
 | Unit tests | `pnpm test` |
 | Type check | `pnpm typecheck` |
 | Lint | `pnpm lint` |
@@ -36,15 +39,16 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 3. **Validate everything from outside.** Browser storage, imported files, API requests and API responses are untrusted input; decode and check them before use.
 4. **Archive, don't delete.** Quests are archived and can be restored. No permanent deletion without an explicit decision from the owner.
 5. **Pure logic lives in `src/lib/`** so it can be unit-tested without a browser and imported by the server. Components display data and call handlers.
-8. **Folders say where code can run.**
+6. **Folders say where code can run.**
    - `src/lib/`: plain TypeScript, safe on browser **and** server. No React, no `window`/`localStorage`, no `"use client"`. Import other lib files with relative paths (`./dates`) so tests can load them.
    - `src/hooks/`: React hooks, browser only.
    - `src/components/`: UI components, browser only.
    - `src/app/`: Next.js routes only (pages, layout, `globals.css`, and later `api/`).
    - Elsewhere, import across folders with the `@/` alias (`@/lib/quests`).
    - Name files by what they're about (`dates.ts`), never a catch-all like `shared.ts` or `utils.ts`.
-6. **Keep the theme.** Follow the palette in `src/app/globals.css` and the quest color rules in ARCHITECTURE.md. Color never carries meaning alone: always pair it with text or an icon.
-7. **Accessible by default.** Real labels, visible focus, keyboard support, 44px touch targets, `aria-live` announcements for actions.
+7. **Keep the theme.** Follow the palette in `src/app/globals.css` and the quest color rules in ARCHITECTURE.md. Color never carries meaning alone: always pair it with text or an icon.
+8. **Static UI only.** The UI is a static export bundled into the Android app (ARCHITECTURE D17): no server-rendered pages, no Next.js API routes, no `next/image` optimization. Data comes from `/api/v1` at a configurable address.
+9. **Accessible by default.** Real labels, visible focus, keyboard support, 44px touch targets, `aria-live` announcements for actions.
 
 ## Where changes go
 
@@ -58,7 +62,8 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 | New action on a quest (button) | Handler function in `components/QuestSection.tsx`, passed to the panel as an `on…` prop |
 | Saving / loading / syncing | `hooks/useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
 | Look and feel | `app/globals.css` |
-| Server endpoints | `app/api/v1/…/route.ts` (planned) |
+| Server endpoints | `server/` (planned, Phase 2) |
+| Android app settings (name, ID) | `capacitor.config.ts`; native code in `android/` only for native features |
 
 ## Docs
 

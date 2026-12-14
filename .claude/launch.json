@@ -4,8 +4,26 @@
     {
       "name": "quest-log-dev",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "next", "dev", "-p", "3020"],
+      "runtimeArgs": [
+        "exec",
+        "next",
+        "dev",
+        "-p",
+        "3020"
+      ],
       "port": 3020
+    },
+    {
+      "name": "quest-log-static",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "exec",
+        "serve",
+        "out",
+        "-l",
+        "3021"
+      ],
+      "port": 3021
     }
   ]
 }
