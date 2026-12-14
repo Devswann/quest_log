@@ -160,7 +160,7 @@ progress::-moz-progress-bar { background: #e7b63f; border-radius: 3px; }
   .quest-layout { min-height: 0; }
 }
 
-/* Quest kind colours: classic quest-log convention. Always paired with a text label. */
+/* Quest kind colors: classic quest-log convention. Always paired with a text label. */
 .quest-kind-easy { --kind: var(--quest-easy); }
 .quest-kind-medium { --kind: var(--quest-medium); }
 .quest-kind-hard { --kind: var(--quest-hard); }

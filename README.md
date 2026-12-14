@@ -23,7 +23,7 @@ Visit http://localhost:3000. For a production preview, run `pnpm build`, then `p
 - Search names, descriptions, sections and objective text; filter by section, icon, priority and difficulty.
 - Sort by added order, due date, priority or name within section groups.
 - Low, normal and high priority, with visible text labels.
-- Optional difficulty (easy, medium, hard) colours one-off quests green, yellow or red; repeating quests are blue. Every colour has a text label.
+- Optional difficulty (easy, medium, hard) colors one-off quests green, yellow or red; repeating quests are blue. Every color has a text label.
 - Only the quest name is required; descriptions are optional.
 - Daily, weekly and monthly recurrence, with completed history and one future occurrence at a time.
 - Archive undo and persistent restore; no permanent deletion action.

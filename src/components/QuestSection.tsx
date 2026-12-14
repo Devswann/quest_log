@@ -7,10 +7,10 @@ import QuestBackup from "./QuestBackup";
 import QuestForm, { Editor, QuestFields } from "./QuestForm";
 import { EmptyDetail, QuestDetail } from "./QuestDetail";
 import UndoNotice from "./UndoNotice";
-import { createQuestId } from "./ids";
-import { useQuestStorage } from "./useQuestStorage";
-import { useToday } from "./useToday";
-import { completeQuest, filterQuests, INITIAL_FILTERS, Quest, QuestFilters } from "./quests";
+import { createQuestId } from "@/lib/ids";
+import { useQuestStorage } from "@/hooks/useQuestStorage";
+import { useToday } from "@/hooks/useToday";
+import { completeQuest, filterQuests, INITIAL_FILTERS, Quest, QuestFilters } from "@/lib/quests";
 
 // Owns the single authoritative quest array (via useQuestStorage) plus interface state.
 // Everything shown in the index and details is derived from that array during render.

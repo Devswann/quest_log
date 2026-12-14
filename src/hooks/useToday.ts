@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { localDate } from "./quests";
+import { localDate } from "@/lib/dates";
 
 // The browser's local date as YYYY-MM-DD. Empty until mounted, then refreshed every 30 seconds and on window focus.
 export function useToday() {
