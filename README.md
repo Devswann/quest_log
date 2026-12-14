@@ -4,14 +4,14 @@ A one-page personal quest journal inspired by classic fantasy game interfaces: a
 
 ## Run locally
 
-Use Node.js 22 or 24 and npm. This iteration was checked with Node 24.
+Use Node.js 24 and pnpm (the version is pinned in `package.json`; `corepack enable` installs it).
 
 ```sh
-npm ci
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Visit http://localhost:3000. For a production preview, run `npm run build`, then `npm start`.
+Visit http://localhost:3000. For a production preview, run `pnpm build`, then `pnpm start`.
 
 ## Features
 
@@ -20,9 +20,11 @@ Visit http://localhost:3000. For a production preview, run `npm run build`, then
 - Choose a local quest icon (swords, shield, scroll, map, compass, potion, crystal, dragon, pickaxe, or herb) to distinguish each quest.
 - Active, Completed, Today, Upcoming, Overdue and Archive views.
 - Objective checklists with derived counts and gold progress bars in the quest index.
-- Search names, descriptions, sections and objective text; filter by section, icon and priority.
+- Search names, descriptions, sections and objective text; filter by section, icon, priority and difficulty.
 - Sort by added order, due date, priority or name within section groups.
 - Low, normal and high priority, with visible text labels.
+- Optional difficulty (easy, medium, hard) colours one-off quests green, yellow or red; repeating quests are blue. Every colour has a text label.
+- Only the quest name is required; descriptions are optional.
 - Daily, weekly and monthly recurrence, with completed history and one future occurrence at a time.
 - Archive undo and persistent restore; no permanent deletion action.
 - JSON backup export and validated import, with merge/replacement preview and import undo.
@@ -34,10 +36,10 @@ Visit http://localhost:3000. For a production preview, run `npm run build`, then
 ## Validation
 
 ```sh
-npm run lint
-npm run typecheck
-npm test
-npm run build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
 See [the learning walkthrough](docs/WALKTHROUGH.md) for the implementation and a hands-on acceptance checklist.

@@ -19,7 +19,14 @@ export const QUEST_ICONS = [
 
 export type QuestIcon = (typeof QUEST_ICONS)[number]["value"];
 export type Priority = "low" | "normal" | "high";
+export type Difficulty = "easy" | "medium" | "hard";
+export const DIFFICULTIES: { value: Difficulty; label: string }[] = [
+  { value: "easy", label: "Easy" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Hard" },
+];
 export type Recurrence = "none" | "daily" | "weekly" | "monthly";
+export const RECURRENCE_LABELS: Record<Recurrence, string> = { none: "Does not repeat", daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
 export type QuestView = "active" | "completed" | "archived" | "today" | "upcoming" | "overdue";
 export type QuestFilters = {
   view: QuestView;
@@ -27,9 +34,10 @@ export type QuestFilters = {
   section: string;
   icon: string;
   priority: string;
+  difficulty: string; // "" = all, "none" = not set, or a Difficulty
   sort: "manual" | "date" | "priority" | "name";
 };
-export const INITIAL_FILTERS: QuestFilters = { view: "active", search: "", section: "", icon: "", priority: "", sort: "manual" };
+export const INITIAL_FILTERS: QuestFilters = { view: "active", search: "", section: "", icon: "", priority: "", difficulty: "", sort: "manual" };
 export const DEFAULT_QUEST_ICON: QuestIcon = "⚔️";
 const questIconValues = new Set<string>(QUEST_ICONS.map(icon => icon.value));
 
@@ -43,6 +51,7 @@ export type Quest = {
   objectives: Objective[];
   dueDate: string | null;
   priority: Priority;
+  difficulty: Difficulty | null;
   isArchived: boolean;
   recurrence: Recurrence;
   nextOccurrenceId: string | null;
@@ -59,6 +68,7 @@ export const starterQuests: Quest[] = [{
   objectives: [],
   dueDate: null,
   priority: "normal",
+  difficulty: null,
   isArchived: false,
   recurrence: "none",
   nextOccurrenceId: null,
@@ -82,6 +92,21 @@ export function objectiveProgress(quest: Quest) {
   return { complete: quest.objectives.filter(item => item.isComplete).length, total: quest.objectives.length };
 }
 
+// Drives the quest colour: repeatable quests are blue; one-off quests are
+// green/yellow/red by difficulty, and yellow when no difficulty is set.
+export type QuestKind = Difficulty | "repeatable";
+export function questKind(quest: Quest): QuestKind {
+  if (quest.recurrence !== "none") return "repeatable";
+  return quest.difficulty ?? "medium";
+}
+
+// Text that goes with the colour, so colour never carries meaning alone: "Daily · Hard", "Easy", "Quest".
+export function questKindLabel(quest: Quest): string {
+  const difficulty = DIFFICULTIES.find(item => item.value === quest.difficulty)?.label;
+  if (quest.recurrence !== "none") return [RECURRENCE_LABELS[quest.recurrence], difficulty].filter(Boolean).join(" · ");
+  return difficulty ?? "Quest";
+}
+
 export function matchesView(quest: Quest, view: QuestView, today: string) {
   if (view === "archived") return quest.isArchived;
   if (quest.isArchived) return false;
@@ -100,6 +125,7 @@ export function filterQuests(quests: Quest[], filters: QuestFilters, today: stri
     && (!filters.section || quest.section === filters.section)
     && (!filters.icon || quest.icon === filters.icon)
     && (!filters.priority || quest.priority === filters.priority)
+    && (!filters.difficulty || (filters.difficulty === "none" ? quest.difficulty === null : quest.difficulty === filters.difficulty))
     && (!search || [quest.questName, quest.description, quest.section, ...quest.objectives.map(item => item.description)].some(text => text.toLocaleLowerCase().includes(search))));
   const rank = { high: 0, normal: 1, low: 2 };
   if (filters.sort === "date") result.sort((a, b) => (a.dueDate ?? "9999-12-31").localeCompare(b.dueDate ?? "9999-12-31"));
@@ -149,13 +175,14 @@ export function decodeQuests(raw: string): Quest[] {
   const ids = new Set<string>();
   const quests: Quest[] = [];
   for (const quest of data.quests) {
-    if (!quest || typeof quest !== "object" || typeof quest.id !== "string" || !quest.id || ids.has(quest.id) || typeof quest.questName !== "string" || !quest.questName.trim() || quest.questName.length > 100 || typeof quest.description !== "string" || !quest.description.trim() || quest.description.length > 5000 || typeof quest.section !== "string" || !quest.section.trim() || quest.section.length > 50 || typeof quest.isComplete !== "boolean") {
+    if (!quest || typeof quest !== "object" || typeof quest.id !== "string" || !quest.id || ids.has(quest.id) || typeof quest.questName !== "string" || !quest.questName.trim() || quest.questName.length > 100 || typeof quest.description !== "string" || quest.description.length > 5000 || typeof quest.section !== "string" || !quest.section.trim() || quest.section.length > 50 || typeof quest.isComplete !== "boolean") {
       throw new Error("Invalid saved quest data");
     }
     const objectives = "objectives" in quest ? quest.objectives : [];
     const dueDate = "dueDate" in quest ? quest.dueDate : null;
     const icon = "icon" in quest ? quest.icon : DEFAULT_QUEST_ICON;
     const priority = "priority" in quest ? quest.priority : "normal";
+    const difficulty = "difficulty" in quest ? quest.difficulty : null;
     const isArchived = "isArchived" in quest ? quest.isArchived : false;
     const recurrence = "recurrence" in quest ? quest.recurrence : "none";
     const nextOccurrenceId = "nextOccurrenceId" in quest ? quest.nextOccurrenceId : null;
@@ -163,6 +190,7 @@ export function decodeQuests(raw: string): Quest[] {
     if (dueDate !== null && (typeof dueDate !== "string" || !isValidDate(dueDate))) throw new Error("Invalid saved quest date");
     if (typeof icon !== "string" || !questIconValues.has(icon)) throw new Error("Invalid saved quest icon");
     if (priority !== "low" && priority !== "normal" && priority !== "high") throw new Error("Invalid quest priority");
+    if (difficulty !== null && difficulty !== "easy" && difficulty !== "medium" && difficulty !== "hard") throw new Error("Invalid quest difficulty");
     if (typeof isArchived !== "boolean") throw new Error("Invalid archive status");
     if (recurrence !== "none" && recurrence !== "daily" && recurrence !== "weekly" && recurrence !== "monthly") throw new Error("Invalid recurrence");
     if (recurrence !== "none" && !dueDate) throw new Error("Repeating quests require a date");
@@ -175,7 +203,7 @@ export function decodeQuests(raw: string): Quest[] {
       objectiveIds.add(objective.id);
     }
     ids.add(quest.id);
-    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, isArchived, recurrence, nextOccurrenceId });
+    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId });
   }
   return quests;
 }

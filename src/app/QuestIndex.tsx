@@ -1,4 +1,4 @@
-import { filterQuests, matchesView, objectiveProgress, Quest, QuestFilters, QUEST_ICONS, QuestView } from "./quests";
+import { DIFFICULTIES, filterQuests, INITIAL_FILTERS, matchesView, objectiveProgress, Quest, QuestFilters, QUEST_ICONS, questKind, questKindLabel, QuestView } from "./quests";
 
 const views: { value: QuestView; label: string }[] = [
   { value: "active", label: "Active" }, { value: "completed", label: "Completed" },
@@ -26,9 +26,10 @@ export default function QuestIndex({ quests, filters, today, selectedId, loading
         <label>Section<select value={filters.section} onChange={event => onFilters({ ...filters, section: event.target.value })}><option value="">All sections</option>{sections.map(section => <option key={section}>{section}</option>)}</select></label>
         <label>Icon<select value={filters.icon} onChange={event => onFilters({ ...filters, icon: event.target.value })}><option value="">All icons</option>{QUEST_ICONS.map(icon => <option key={icon.value} value={icon.value}>{icon.value} {icon.label}</option>)}</select></label>
         <label>Priority<select value={filters.priority} onChange={event => onFilters({ ...filters, priority: event.target.value })}><option value="">All priorities</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+        <label>Difficulty<select value={filters.difficulty} onChange={event => onFilters({ ...filters, difficulty: event.target.value })}><option value="">All difficulties</option>{DIFFICULTIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}<option value="none">Not set</option></select></label>
         <label>Sort by<select value={filters.sort} onChange={event => onFilters({ ...filters, sort: event.target.value as QuestFilters["sort"] })}><option value="manual">Added order</option><option value="date">Due date</option><option value="priority">Priority</option><option value="name">Name</option></select></label>
       </div>
-      <button className="reset-filters" onClick={() => onFilters({ ...filters, search: "", section: "", icon: "", priority: "", sort: "manual" })}>Reset search &amp; filters</button>
+      <button className="reset-filters" onClick={() => onFilters({ ...INITIAL_FILTERS, view: filters.view })}>Reset search &amp; filters</button>
       <p className="result-count" role="status">{visible.length} matching quest{visible.length === 1 ? "" : "s"}</p>
     </div>
     <div className="quest-groups">
@@ -37,10 +38,10 @@ export default function QuestIndex({ quests, filters, today, selectedId, loading
         <ul>{visible.filter(quest => quest.section === section).map(quest => {
           const progress = objectiveProgress(quest);
           const overdue = !quest.isComplete && !quest.isArchived && quest.dueDate && quest.dueDate < today;
-          return <li key={quest.id}><button className="quest-item" aria-current={selectedId === quest.id ? "true" : undefined} onClick={() => onSelect(quest)}>
+          return <li key={quest.id}><button className={`quest-item quest-kind-${questKind(quest)}`} aria-current={selectedId === quest.id ? "true" : undefined} onClick={() => onSelect(quest)}>
             <span className="quest-icon" aria-hidden="true">{quest.icon}</span>
-            <span className="quest-row-content"><span>{quest.questName}</span>
-              <span className="quest-row-meta">{quest.priority} priority{quest.dueDate ? ` · ${overdue ? "Overdue: " : "Due: "}${quest.dueDate}` : ""}{quest.recurrence !== "none" ? ` · ${quest.recurrence}` : ""}</span>
+            <span className="quest-row-content"><span className="quest-name">{quest.questName}</span>
+              <span className="quest-row-meta">{questKindLabel(quest)} · {quest.priority} priority{quest.dueDate ? ` · ${overdue ? "Overdue: " : "Due: "}${quest.dueDate}` : ""}</span>
               {progress.total > 0 && <span className="row-progress"><span>{progress.complete}/{progress.total} objectives</span><progress aria-label={`${quest.questName} objectives`} max={progress.total} value={progress.complete} /></span>}
             </span><span className="quest-arrow" aria-hidden="true">›</span>
           </button></li>;

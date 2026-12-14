@@ -66,7 +66,7 @@ Teach it: “Accessibility is in the HTML and interaction behavior as well as th
 
 ## 7. Validate behavior, not just compilation
 
-Lint catches suspicious code; TypeScript checks type relationships; the production build checks framework compilation. `npm test` exercises storage decoding, including empty journals, duplicate IDs, unsupported versions and malformed values. Those tests use the installed TypeScript compiler and Node test runner without adding a test framework.
+Lint catches suspicious code; TypeScript checks type relationships; the production build checks framework compilation. `pnpm test` exercises storage decoding, including empty journals, duplicate IDs, unsupported versions and malformed values. Those tests use the installed TypeScript compiler and Node test runner without adding a test framework.
 
 Browser checks performed during implementation: desktop visual inspection, 375px responsive layout, creation, completion, reload persistence, editing a completed quest, reopening and the empty completed state. This is not a full screen-reader or device-lab audit.
 
