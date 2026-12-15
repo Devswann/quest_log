@@ -11,7 +11,26 @@ pnpm install
 pnpm dev
 ```
 
-Visit http://localhost:3000. For a production preview, run `pnpm build`, then `pnpm start`.
+Visit http://localhost:3000. For a production preview, run `pnpm build` (writes static files to `out/`), then `pnpm start` to serve them on port 3000.
+
+## Android app
+
+The Android app is the same UI wrapped with [Capacitor](https://capacitorjs.com/). Its project lives in `android/`; settings such as the app name and ID are in `capacitor.config.ts`.
+
+One-time setup on the PC:
+1. Install [Android Studio](https://developer.android.com/studio). It includes the Android SDK and the Java runtime Gradle needs.
+2. On the phone, turn on Developer options and USB debugging, then connect it by USB (or use an emulator from Android Studio).
+
+Each time you want the latest version on the phone:
+
+```sh
+pnpm android:sync   # rebuild the UI and copy it into the Android project
+pnpm android:open   # open the project in Android Studio
+```
+
+In Android Studio, pick your phone and press Run. To get a file you can copy to the phone instead, use Build › Build App Bundle(s) / APK(s) › Build APK(s).
+
+Until sync arrives (roadmap Phase 3), the app keeps its own journal on the phone, separate from the PC browser, and Export backup is expected not to work inside the app (Android's web view ignores browser downloads; untested until the first APK build).
 
 ## Features
 

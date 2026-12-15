@@ -17,22 +17,22 @@ Non-goals for now: multiple users, sharing, public hosting, push notifications.
 ## 2. Big picture
 
 ```
- Android phone (browser / installed PWA)        Windows PC (browser)
+ Android phone: Quest Log app (Capacitor)       Windows PC (browser)
  ┌──────────────────────────────┐               ┌──────────────────────┐
- │ React UI (Next.js page)      │               │ same app             │
- │ Local copy: IndexedDB        │               │                      │
- │ Outbox: changes not yet sent │               │                      │
+ │ Same React UI, bundled in    │               │ Same React UI, loaded│
+ │ the APK (static files)       │               │ from the home server │
+ │ Local copy + outbox (Ph. 3)  │               │ Local copy + outbox  │
  └──────────────┬───────────────┘               └──────────┬───────────┘
-                │  HTTPS (Tailscale, Phase 4) / HTTP on Wi-Fi (Phase 2–3)
+                │   /api/v1 over Wi-Fi (Phase 2–3), Tailscale for anywhere (Phase 4)
                 ▼                                          ▼
         ┌────────────────────────────────────────────────────────┐
-        │ Home server: Next.js (`pnpm start`)                    │
-        │  ├─ serves the app pages                               │
-        │  └─ /api/v1/*  route handlers  ──►  SQLite file         │
+        │ Home server (Docker on Ubuntu)                         │
+        │  ├─ serves the static UI files (`out/`) to browsers    │
+        │  └─ /api/v1/*  ──►  SQLite file                        │
         └────────────────────────────────────────────────────────┘
 ```
 
-One Next.js app does both jobs: it serves the pages and the API. One process and one database file make it easy to run, back up and understand.
+The UI is built once as static files (`pnpm build` → `out/`). The Android app carries a copy of them inside the APK; browsers get them from the home server. Both talk to the same `/api/v1` and keep their own offline copy.
 
 ## 3. Decisions
 
@@ -40,13 +40,13 @@ One Next.js app does both jobs: it serves the pages and the API. One process and
 |---|---|---|---|
 | D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Planned |
 | D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Planned |
-| D3 | API lives in the same Next.js app under `/api/v1` | One thing to deploy. Route handlers are plain TypeScript. | Planned |
+| D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Framework choice is made at Phase 2. | Proposed (confirm at Phase 2) |
 | D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
 | D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Planned |
 | D6 | Repeating-quest successor IDs are **derived from the completed quest's ID** | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. | Planned |
-| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. Phones only install a web app and load it offline over HTTPS; Tailscale provides HTTPS and private remote access without opening the router. | Planned |
+| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 2 allows HTTP to the home server only, and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
 | D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Planned |
-| D9 | **Progressive Web App** rather than a native Android app | One codebase; installs to the home screen; works offline via a service worker. | Planned |
+| D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
 | D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built (storage) / Planned (API) |
 | D11 | **pnpm** is the package manager, version pinned in `package.json` | Owner preference. | Built |
 | D12 | Archive instead of delete | Nothing is lost by accident; sync never has to handle deletions. | Built |
@@ -54,6 +54,7 @@ One Next.js app does both jobs: it serves the pages and the API. One process and
 | D14 | Track **streaks** for repeatable quests, as the base for a later **XP system** | Owner wants XP with streak multipliers. A missed day breaks the streak; the quest still rolls forward to one next occurrence (no backlog). | Planned |
 | D15 | Code is grouped by **where it can run**: `lib/` (anywhere), `hooks/` and `components/` (browser), `app/` (routes); files are named by topic, never a catch-all `shared.ts` | The Phase 2 server imports `lib/` to validate synced data, so lib must never pull in browser-only React code. Topic names keep files findable as the app grows. | Built |
 | D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
+| D17 | The UI is a **static export** (`output: "export"`) | Capacitor bundles the same files the server serves. Rule: no page may need a Next.js server to render, and the API address is configurable (the app is not served from the home server). | Built |
 
 ## 4. Code map (today)
 
@@ -64,7 +65,6 @@ The folder a file sits in says where it can run (D15).
 | **`src/app/`** | Next.js routes only. |
 | `page.tsx`, `layout.tsx` | The single page and HTML shell. |
 | `globals.css` | Theme and layout. |
-| `api/v1/…` | Server endpoints (Phase 2). |
 | **`src/lib/`** | Plain TypeScript, safe on browser and server. Unit-tested. |
 | `quests.ts` | Quest types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, quest kind/color rule, merge. |
 | `dates.ts` | `YYYY-MM-DD` validation, today's local date, local parsing, display formatting. |
@@ -72,6 +72,8 @@ The folder a file sits in says where it can run (D15).
 | **`src/hooks/`** | React hooks, browser only. |
 | `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
 | `useToday.ts` | Today's local date, kept fresh. |
+| **`server/`** | Home server: static files + `/api/v1` (Phase 2, D3). |
+| **`android/`** | Generated Android project (Capacitor). Change settings in `capacitor.config.ts`; edit files here only for native features. |
 | **`src/components/`** | UI, browser only. |
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
 | `QuestIndex.tsx` | Left panel: views, search, filters, grouped list with progress. |
@@ -122,6 +124,8 @@ Completing a repeating quest keeps it as history and creates one new occurrence:
 
 ## 6. Server and database (Planned, Phase 2)
 
+The server lives in `server/` (D3, revised): it serves the static UI in `out/` and the API below.
+
 SQLite file at the path in `QUEST_LOG_DB` (default `./data/quest-log.db`, git-ignored).
 
 ```sql
@@ -161,9 +165,9 @@ All requests send `Authorization: Bearer <token>`; the token comes from the `QUE
 
 ## 8. Hosting at home (Planned, Phase 2 and 4)
 
-- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the app (`pnpm build`) and runs `pnpm start -H 0.0.0.0` (listen on the network, not just the machine itself). A `docker-compose.yml` publishes port 3000, mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
+- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the UI (`pnpm build`) and runs the server from `server/`, listening on the network (not just the machine itself). A `docker-compose.yml` publishes port 3000, mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
 - Phase 2–3: devices open `http://<server-ip>:3000` on home Wi-Fi.
-- Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The phone installs the app from that address.
+- Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The Android app and the PC browser then use that address.
 - Updating: pull the code on the server, then `docker compose up -d --build`.
 - Backups: a scheduled copy of the SQLite file from the mounted folder (cron), plus manual JSON export from the app.
 
@@ -207,9 +211,14 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 **Phase 3 — Offline sync client**
 - IndexedDB store, outbox, sync triggers, status in the footer, one-time upload of the old local journal.
 
-**Phase 4 — Phone install and remote access**
-- Web app manifest, icons, service worker for offline loading.
-- Tailscale HTTPS; install on Android.
+**Android app shell** (done, ahead of Phase 2)
+- Static export, Capacitor 9 Android project, `android:sync` / `android:open` scripts.
+- Building the APK needs Android Studio on the PC (see README).
+- Known gaps until later phases: the app keeps its own separate journal until sync (Phase 3); **Export backup is expected not to work inside the app** (Android's web view ignores browser downloads; untested until the first APK build), to be fixed with the Filesystem/Share plugins; Georgia isn't on Android, so headings use the phone's serif font.
+
+**Phase 4 — Remote access and app polish**
+- Tailscale HTTPS so the app syncs from anywhere.
+- App icon and splash screen in the quest-log style; backup export via Share.
 
 **Phase 5 — Habits**
 - Repeat patterns: every N days (2, 3, …) and chosen weekdays (Mon/Wed/Fri).
