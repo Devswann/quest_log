@@ -2,7 +2,7 @@
 
 - **Branch:** `phase-2-server` (created by Claude on top of the `codex-workflow` branch, PR #5)
 - **Agent / model:** Codex, global default (`gpt-6.3-astra`)
-- **Status:** Handed off (agreed with owner December 14, 2026)
+- **Status:** Reviewed (agreed with owner December 14, 2026)
 
 ## Goal
 

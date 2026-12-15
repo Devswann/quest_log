@@ -1,0 +1,12 @@
+services:
+  quest-log:
+    build: .
+    ports:
+      - "${QUEST_LOG_PORT:-1337}:1337"
+    volumes:
+      - ./data:/data
+    environment:
+      QUEST_LOG_DB: /data/quest-log.db
+      QUEST_LOG_TOKEN: ${QUEST_LOG_TOKEN:?Set QUEST_LOG_TOKEN in .env}
+      QUEST_LOG_CORS_ORIGINS: ${QUEST_LOG_CORS_ORIGINS:-https://localhost,http://localhost}
+    restart: unless-stopped

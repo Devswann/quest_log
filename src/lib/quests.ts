@@ -1,3 +1,4 @@
+import { nextOccurrenceId } from "./ids";
 import { isValidDate } from "./dates";
 
 export type Objective = {
@@ -57,9 +58,19 @@ export type Quest = {
   isArchived: boolean;
   recurrence: Recurrence;
   nextOccurrenceId: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export const STORAGE_KEY = "quest-log:v1";
+const UNKNOWN_TIME = "1970-01-01T00:00:00.000Z";
+
+function isTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString() === value;
+}
+
 export const starterQuests: Quest[] = [{
   id: "welcome",
   questName: "Your adventure begins",
@@ -74,6 +85,8 @@ export const starterQuests: Quest[] = [{
   isArchived: false,
   recurrence: "none",
   nextOccurrenceId: null,
+  createdAt: UNKNOWN_TIME,
+  updatedAt: UNKNOWN_TIME,
 }];
 
 export function encodeQuests(quests: Quest[]) {
@@ -143,13 +156,21 @@ export function nextQuestDate(date: string, recurrence: Recurrence, today: strin
   return value;
 }
 
-export function completeQuest(quests: Quest[], id: string, nextId: string, today: string): Quest[] {
+export function completeQuest(quests: Quest[], id: string, today: string, now: string): Quest[] {
   const quest = quests.find(item => item.id === id);
   if (!quest || quest.isArchived || quest.isComplete || quest.objectives.some(item => !item.isComplete)) return quests;
-  const next = quest.recurrence !== "none" && !quest.nextOccurrenceId
-    ? { ...quest, id: nextId, isComplete: false, nextOccurrenceId: null, dueDate: nextQuestDate(quest.dueDate ?? today, quest.recurrence, today), objectives: quest.objectives.map(item => ({ ...item, isComplete: false })) }
-    : null;
-  return [...quests.map(item => item.id === id ? { ...item, isComplete: true, nextOccurrenceId: next?.id ?? item.nextOccurrenceId } : item), ...(next ? [next] : [])];
+  const successor = quest.recurrence !== "none" && !quest.nextOccurrenceId
+    ? nextOccurrenceId(id) : quest.nextOccurrenceId;
+  const updated = quests.map(item => item.id === id
+    ? { ...item, isComplete: true, updatedAt: now, nextOccurrenceId: successor } : item);
+  if (successor && !quest.nextOccurrenceId && !quests.some(item => item.id === successor)) {
+    updated.push({
+      ...quest, id: successor, createdAt: now, updatedAt: now,
+      dueDate: nextQuestDate(quest.dueDate ?? today, quest.recurrence, today),
+      objectives: quest.objectives.map(item => ({ ...item, isComplete: false })),
+    });
+  }
+  return updated;
 }
 
 export function mergeQuests(current: Quest[], imported: Quest[]) {
@@ -178,6 +199,9 @@ export function decodeQuests(raw: string): Quest[] {
     const isArchived = "isArchived" in quest ? quest.isArchived : false;
     const recurrence = "recurrence" in quest ? quest.recurrence : "none";
     const nextOccurrenceId = "nextOccurrenceId" in quest ? quest.nextOccurrenceId : null;
+    const createdAt = "createdAt" in quest ? quest.createdAt : UNKNOWN_TIME;
+    const updatedAt = "updatedAt" in quest ? quest.updatedAt : UNKNOWN_TIME;
+    if (!isTimestamp(createdAt) || !isTimestamp(updatedAt)) throw new Error("Invalid quest timestamp");
     if (!Array.isArray(objectives) || objectives.length > 50) throw new Error("Invalid saved quest objectives");
     if (dueDate !== null && (typeof dueDate !== "string" || !isValidDate(dueDate))) throw new Error("Invalid saved quest date");
     if (typeof icon !== "string" || !questIconValues.has(icon)) throw new Error("Invalid saved quest icon");
@@ -195,7 +219,7 @@ export function decodeQuests(raw: string): Quest[] {
       objectiveIds.add(objective.id);
     }
     ids.add(quest.id);
-    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId });
+    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId, createdAt, updatedAt });
   }
   return quests;
 }

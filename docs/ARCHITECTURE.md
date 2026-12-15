@@ -38,19 +38,19 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 
 | # | Decision | Why | Status |
 |---|---|---|---|
-| D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Planned |
-| D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Planned |
-| D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation. Framework: **Hono** (owner) | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Hono is small, typed and readable. | Planned (Phase 2) |
+| D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Built |
+| D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Built |
+| D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation. Framework: **Hono** (owner) | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Hono is small, typed and readable. | Built |
 | D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
-| D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Planned |
-| D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Planned |
-| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 2 allows HTTP to the home server only, and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
-| D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Planned |
+| D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Built |
+| D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Built |
+| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 3 will allow HTTP to the home server only, and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
+| D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Built |
 | D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
-| D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built (storage) / Planned (API) |
+| D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built |
 | D11 | **pnpm** is the package manager, version pinned in `package.json` | Owner preference. | Built |
 | D12 | Archive instead of delete | Nothing is lost by accident; sync never has to handle deletions. | Built |
-| D13 | Run on the home server (Ubuntu Server) with **Docker Compose** | Docker is already installed; one file describes the app, its port and where the database lives; restarts automatically. | Planned |
+| D13 | Run on the home server (Ubuntu Server) with **Docker Compose** | Docker is already installed; one file describes the app, its port and where the database lives; restarts automatically. | Built |
 | D14 | Track **streaks** for repeatable quests, as the base for a later **XP system** | Owner wants XP with streak multipliers. A missed day breaks the streak; the quest still rolls forward to one next occurrence (no backlog). | Planned |
 | D15 | Code is grouped by **where it can run**: `lib/` (anywhere), `hooks/` and `components/` (browser), `app/` (routes); files are named by topic, never a catch-all `shared.ts` | The Phase 2 server imports `lib/` to validate synced data, so lib must never pull in browser-only React code. Topic names keep files findable as the app grows. | Built |
 | D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
@@ -68,7 +68,8 @@ The folder a file sits in says where it can run (D15).
 | **`src/lib/`** | Plain TypeScript, safe on browser and server. Unit-tested. |
 | `quests.ts` | Quest types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, quest kind/color rule, merge. |
 | `dates.ts` | `YYYY-MM-DD` validation, today's local date, local parsing, display formatting. |
-| `ids.ts` | ID generation. |
+| `ids.ts` | UUID generation and deterministic repeat IDs. |
+| `sync.ts` | Last-write-wins comparison. |
 | **`src/hooks/`** | React hooks, browser only. |
 | `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
 | `useToday.ts` | Today's local date, kept fresh. |
@@ -91,7 +92,7 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | string | Stable identity (UUID). |
+| `id` | string | Stable identity. New series start with a UUID. Successors increment the final numeric suffix, starting at `.2` (D6). |
 | `questName` | string ≤100 | Required. |
 | `description` | string ≤5000 | Optional (may be empty), so "Clean the room" needs only a name. The Description heading is hidden when empty. |
 | `section` | string ≤50 | Grouping; blank becomes "Personal". |
@@ -104,8 +105,8 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 | `isArchived` | boolean | |
 | `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
-| `createdAt` | ISO timestamp | **Planned (Phase 2).** Old data → `1970-01-01T00:00:00.000Z` (unknown). |
-| `updatedAt` | ISO timestamp | **Planned (Phase 2).** Set on every change; used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
+| `createdAt` | ISO timestamp | UTC with milliseconds. Old data → `1970-01-01T00:00:00.000Z` (unknown). |
+| `updatedAt` | ISO timestamp | Set on every change and used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
 
 Validation and defaults live in `decodeQuests`. The server uses the same function, so client and server agree on what a valid quest is.
 
@@ -122,7 +123,7 @@ Completing a repeating quest keeps it as history and creates one new occurrence:
 - Import merge keeps the existing quest when IDs match; replace needs explicit confirmation. Undo import is an in-memory snapshot, lost on refresh or the next import. Undo archive remembers only the last archived ID.
 - Limits: 10,000 quests per journal, 5 MB import file, 50 objectives of ≤200 characters.
 
-## 6. Server and database (Planned, Phase 2)
+## 6. Server and database (Built, Phase 2)
 
 The server lives in `server/` (D3, revised): it serves the static UI in `out/` and the API below.
 
@@ -144,15 +145,15 @@ Storing each quest as a JSON document means new optional fields need **no databa
 
 ### API v1
 
-All requests send `Authorization: Bearer <token>`; the token comes from the `QUEST_LOG_TOKEN` env var.
+Except for health and CORS preflight, requests require `Authorization: Bearer <token>`. The server requires `QUEST_LOG_TOKEN` at startup and compares fixed-length token digests in constant time. Set `QUEST_LOG_CORS_ORIGINS` to a comma-separated list of origins (default `https://localhost,http://localhost`). CORS allows `Authorization` and `Content-Type`.
 
 | Method & path | Purpose |
 |---|---|
-| `GET /api/v1/health` | Is the server up? (no token needed) |
+| `GET /api/v1/health` | Returns `{ ok: true, version }` with the package version. No token needed. |
 | `POST /api/v1/sync` | Body `{ since: number, changes: Quest[] }`. Server applies each change if its `updatedAt` is newer than or equal to the stored one, then returns `{ revision: number, quests: Quest[] }` with everything written after `since`. |
 | `GET /api/v1/export` | Full journal in the existing backup format. |
 
-`sync` is the only endpoint the app needs: sending nothing with `since: 0` downloads everything; sending changes uploads them. Requests and responses are validated on both sides.
+Send `{ since: 0, changes: [] }` to download everything. Each accepted write advances the revision once, including equal timestamps. The writes, revision counter and response query share one transaction. Invalid JSON, revisions or quests return 400, failed authentication returns 401, and sync bodies over 5 MB return 413. Phase 3 will add client sync and response validation.
 
 ## 7. Offline sync client (Planned, Phase 3)
 
@@ -163,9 +164,16 @@ All requests send `Authorization: Bearer <token>`; the token comes from the `QUE
 - The footer shows the state: "Synced", "3 changes waiting", "Offline", "Server unreachable".
 - First run on a device that has an existing `localStorage` journal uploads it as changes (a merge, so nothing is lost), then keeps the old key as a backup.
 
-## 8. Hosting at home (Planned, Phase 2 and 4)
+**To solve before any device syncs** (found in the Phase 2 review):
 
-- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the UI (`pnpm build`) and runs the server from `server/`, listening on the network (not just the machine itself). A `docker-compose.yml` publishes port 1337 (owner's choice, configurable), mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
+- **A late completion can reopen a finished occurrence.** If the PC completes a daily and the next day's occurrence, and a phone that was offline later completes the first one, the phone's fresh copy of the next occurrence is newer and overwrites the finished one. Reproduced against the server. A generated successor must not beat a real edit.
+- **An ignored edit is silent.** When the server rejects an older edit and the device has already seen that revision, the response doesn't include the server's copy, so the device keeps showing its own version. Reproduced; most likely when a device's clock is slow. The server should also return its copy of every change it ignored.
+- **Undo import and "replace" imports** restore older copies or drop quests, which the server's newer copies would override.
+- **Restoring a database backup** rewinds the server's revision counter, so devices could hold a `lastRevision` from the future and miss changes.
+
+## 8. Hosting at home (Built for home Wi-Fi, remote access planned for Phase 4)
+
+- The home server runs **Ubuntu Server with Docker**. The build stage runs `pnpm build` and `pnpm build:server`. The Node 24 runtime contains `out/` and `dist/server.mjs`, including the SQL migrations. Hono listens on `0.0.0.0` at `PORT` (default 1337). Compose publishes host port `QUEST_LOG_PORT` (default 1337), mounts `./data:/data`, reads the token from `.env`, and restarts unless stopped. See [setup and restore instructions](../README.md#run-the-home-server).
 - Phase 2–3: devices open `http://<server-ip>:1337` on home Wi-Fi.
 - Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The Android app and the PC browser then use that address.
 - Updating: pull the code on the server, then `docker compose up -d --build`.
@@ -203,7 +211,7 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - Color rules from §9 in the index and details.
 - Optional description.
 
-**Phase 2 — Server and database**
+**Phase 2 — Server and database** (done)
 - Brief: [docs/briefs/phase-2-server.md](briefs/phase-2-server.md), built by Codex.
 - `createdAt`/`updatedAt` fields; `<seriesId>.<n>` occurrence IDs (D6).
 - SQLite setup and migrations, `/api/v1/health`, `/sync`, `/export`, token check.

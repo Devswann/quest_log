@@ -11,3 +11,10 @@ export function createQuestId() {
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0"));
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
 }
+
+export function nextOccurrenceId(id: string) {
+  const dot = id.lastIndexOf(".");
+  const suffix = id.slice(dot + 1);
+  if (dot < 0 || !/^\d+$/.test(suffix)) return id + ".2";
+  return id.slice(0, dot + 1) + (BigInt(suffix) + BigInt(1));
+}

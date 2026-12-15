@@ -13,6 +13,47 @@ pnpm dev
 
 Visit http://localhost:3000. For a production preview, run `pnpm build` (writes static files to `out/`), then `pnpm start` to serve them on port 3000.
 
+## Run the home server
+
+On Ubuntu with Docker and the Compose plugin installed, open the repository directory. Create a private environment file and generate a token.
+
+```sh
+cp .env.example .env
+chmod 600 .env
+openssl rand -hex 32
+```
+
+Paste the generated value after `QUEST_LOG_TOKEN=` in `.env`. Change `QUEST_LOG_PORT` if port 1337 is busy. Keep the token private and use a trusted home network only. HTTP sends the token and journal in plain text. Do not forward the port on the router.
+
+```sh
+docker compose up -d --build
+curl http://localhost:1337/api/v1/health
+```
+
+Open `http://<server-ip>:1337/` on the PC, adjusting the port if needed. **Until Phase 3, the UI still saves only in the current browser or app.** Server backups cover data uploaded through the API. Keep exporting browser journals separately.
+
+To update, run `git pull --ff-only` and then `docker compose up -d --build` from the repository. The database stays in `./data/quest-log.db` across rebuilds.
+
+### Nightly backups and restore
+
+Run `crontab -e` as a user who can run Docker. Replace the directory below with the absolute path to the repository. This runs at 2 a.m. host time and keeps the 14 newest snapshots in `data/backups/`.
+
+```cron
+0 2 * * * cd /home/you/quest_log && docker compose exec -T quest-log node dist/server.mjs backup
+```
+
+To restore, pick a file from `data/backups/` and substitute its name below. Stop the server first and save the current database and any SQLite sidecar files together so you can roll back.
+
+```sh
+docker compose stop quest-log
+saved="data/before-restore-$(date +%s)"
+sudo mkdir "$saved"
+sudo mv data/quest-log.db* "$saved/"
+sudo cp data/backups/quest-log-2026-12-14T07-00-00.000Z.db data/quest-log.db
+docker compose start quest-log
+curl http://localhost:1337/api/v1/health
+```
+
 ## Android app
 
 The Android app is the same UI wrapped with [Capacitor](https://capacitorjs.com/). Its project lives in `android/`; settings such as the app name and ID are in `capacitor.config.ts`.

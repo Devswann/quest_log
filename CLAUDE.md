@@ -11,6 +11,8 @@ The package manager is **pnpm** (version pinned in `package.json`). Never use np
 | Task | Command |
 |---|---|
 | Develop | `pnpm dev` |
+| Run the home server in development (requires `QUEST_LOG_TOKEN`, serves existing `out/`) | `pnpm server:dev` |
+| Bundle the home server and migrations into `dist/server.mjs` | `pnpm build:server` |
 | Production build (static files in `out/`) | `pnpm build` |
 | Serve the production build locally | `pnpm start` (port 3000) |
 | Android: rebuild UI and copy into the app | `pnpm android:sync` |
@@ -79,7 +81,7 @@ Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief woul
 | New action on a quest (button) | Handler function in `components/QuestSection.tsx`, passed to the panel as an `on…` prop |
 | Saving / loading / syncing | `hooks/useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
 | Look and feel | `app/globals.css` |
-| Server endpoints | `server/` (planned, Phase 2) |
+| Server endpoints | `server/` (Hono and SQLite) |
 | Android app settings (name, ID) | `capacitor.config.ts`; native code in `android/` only for native features |
 
 ## Docs
