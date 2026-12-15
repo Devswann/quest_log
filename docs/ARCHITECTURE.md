@@ -40,10 +40,10 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 |---|---|---|---|
 | D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Planned |
 | D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Planned |
-| D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Framework choice is made at Phase 2. | Proposed (confirm at Phase 2) |
+| D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation. Framework: **Hono** (owner) | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Hono is small, typed and readable. | Planned (Phase 2) |
 | D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
 | D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Planned |
-| D6 | Repeating-quest successor IDs are **derived from the completed quest's ID** | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. | Planned |
+| D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Planned |
 | D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 2 allows HTTP to the home server only, and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
 | D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Planned |
 | D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
@@ -104,8 +104,8 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 | `isArchived` | boolean | |
 | `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
-| `createdAt` | ISO timestamp | **Planned (Phase 2).** Old data → import time. |
-| `updatedAt` | ISO timestamp | **Planned (Phase 2).** Set on every change; used by sync. |
+| `createdAt` | ISO timestamp | **Planned (Phase 2).** Old data → `1970-01-01T00:00:00.000Z` (unknown). |
+| `updatedAt` | ISO timestamp | **Planned (Phase 2).** Set on every change; used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
 
 Validation and defaults live in `decodeQuests`. The server uses the same function, so client and server agree on what a valid quest is.
 
@@ -165,11 +165,11 @@ All requests send `Authorization: Bearer <token>`; the token comes from the `QUE
 
 ## 8. Hosting at home (Planned, Phase 2 and 4)
 
-- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the UI (`pnpm build`) and runs the server from `server/`, listening on the network (not just the machine itself). A `docker-compose.yml` publishes port 3000, mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
-- Phase 2–3: devices open `http://<server-ip>:3000` on home Wi-Fi.
+- The home server runs **Ubuntu Server with Docker**. A `Dockerfile` builds the UI (`pnpm build`) and runs the server from `server/`, listening on the network (not just the machine itself). A `docker-compose.yml` publishes port 1337 (owner's choice, configurable), mounts a host folder for the SQLite file so data survives rebuilds, passes `QUEST_LOG_TOKEN`, and restarts the container automatically.
+- Phase 2–3: devices open `http://<server-ip>:1337` on home Wi-Fi.
 - Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The Android app and the PC browser then use that address.
 - Updating: pull the code on the server, then `docker compose up -d --build`.
-- Backups: a scheduled copy of the SQLite file from the mounted folder (cron), plus manual JSON export from the app.
+- Backups (owner): nightly via cron, the server's `backup` command writes a consistent copy with SQLite's `VACUUM INTO` and keeps the 14 newest; plus manual JSON export from the app.
 
 ## 9. Theme and quest colors (Built)
 
@@ -204,7 +204,8 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - Optional description.
 
 **Phase 2 — Server and database**
-- `createdAt`/`updatedAt` fields; deterministic successor IDs (D6).
+- Brief: [docs/briefs/phase-2-server.md](briefs/phase-2-server.md), built by Codex.
+- `createdAt`/`updatedAt` fields; `<seriesId>.<n>` occurrence IDs (D6).
 - SQLite setup and migrations, `/api/v1/health`, `/sync`, `/export`, token check.
 - `Dockerfile` and `docker-compose.yml`; run on the home server over Wi-Fi.
 
@@ -222,7 +223,7 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 
 **Phase 5 — Habits**
 - Repeat patterns: every N days (2, 3, …) and chosen weekdays (Mon/Wed/Fri).
-- Streaks: consecutive on-time completions per habit; a missed occurrence resets it. Needs a way to link all occurrences of one habit (for example a `seriesId`), to be agreed when we get there.
+- Streaks: consecutive on-time completions per habit; a missed occurrence resets it. All occurrences of one habit share the ID prefix from D6, so no extra field is needed.
 - Reminders and notifications (later).
 
 **Phase 6 — XP** (idea)
