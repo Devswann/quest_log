@@ -29,6 +29,23 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 - **Ask when a decision is theirs** (new behavior, data format, look and feel). Pick sensible defaults for purely technical details and mention them.
 - **US English spelling everywhere**: code, comments, UI text, docs, commit messages and replies. Write color, behavior, organize, summarize, canceled, gray. Exception: names fixed by a standard, such as the HTML attribute `aria-labelledby`.
 
+## Working with Codex
+
+Work is split between two agents (owner decision, December 2026):
+
+- **Claude** (Opus): architecture, setup, data and design questions with the owner, writing briefs, reviewing, small changes, pull requests.
+- **Codex** (`gpt-6.3-astra`, the global Codex default): large, well-defined building work from a brief: the server, API, database, sync. It follows [AGENTS.md](AGENTS.md), which points back to this file.
+
+The handoff loop:
+
+1. **Decide first.** Claude settles the data-format and behavior questions and the tests with the owner. Codex never guesses at an owner decision.
+2. **Brief.** Claude writes `docs/briefs/<topic>.md` using the template there: goal, decisions, files, steps, agreed tests, checks, out of scope. It's committed, so the reasoning stays with the code.
+3. **Hand off.** Claude creates the branch and starts Codex on it, usually in the background and write-enabled. The model comes from the global Codex default (`~/.codex/config.toml`), so handoffs do not name it. While it runs, no one else edits that branch.
+4. **Review.** Claude reads the whole diff against the brief and this file, runs every check and the browser preview, and either fixes small issues or sends Codex a follow-up.
+5. **Ship.** Claude opens the PR with a summary; the owner reviews and merges.
+
+Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief would cost more than the change.
+
 ## Rules for the code
 
 1. **One source of truth.** Store what the user changes; calculate everything else (counts, filtered lists, colors, progress) during render. No duplicate state that can drift.
@@ -70,3 +87,5 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 - `docs/ARCHITECTURE.md`: vision, design, decisions, roadmap. Update it when a decision changes.
 - `docs/TRACKER_TESTING.md`: manual test script for the current features.
 - `docs/WALKTHROUGH.md`: teaching walkthrough of the original foundation.
+- `docs/briefs/`: handoff briefs for Codex, one per piece of work, plus `TEMPLATE.md`.
+- `AGENTS.md`: entry point for Codex; points to this file.
