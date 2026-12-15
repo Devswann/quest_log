@@ -34,13 +34,13 @@ Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and
 Work is split between two agents (owner decision, December 2026):
 
 - **Claude** (Opus): architecture, setup, data and design questions with the owner, writing briefs, reviewing, small changes, pull requests.
-- **Codex** (model `gpt-6.3-astra`): large, well-defined building work from a brief: the server, API, database, sync. It follows [AGENTS.md](AGENTS.md), which points back to this file.
+- **Codex** (`gpt-6.3-astra`, the global Codex default): large, well-defined building work from a brief: the server, API, database, sync. It follows [AGENTS.md](AGENTS.md), which points back to this file.
 
 The handoff loop:
 
 1. **Decide first.** Claude settles the data-format and behavior questions and the tests with the owner. Codex never guesses at an owner decision.
 2. **Brief.** Claude writes `docs/briefs/<topic>.md` using the template there: goal, decisions, files, steps, agreed tests, checks, out of scope. It's committed, so the reasoning stays with the code.
-3. **Hand off.** Claude creates the branch and starts Codex on it, usually in the background, write-enabled, with `--model gpt-6.3-astra`. While it runs, no one else edits that branch.
+3. **Hand off.** Claude creates the branch and starts Codex on it, usually in the background and write-enabled. The model comes from the global Codex default (`~/.codex/config.toml`), so handoffs do not name it. While it runs, no one else edits that branch.
 4. **Review.** Claude reads the whole diff against the brief and this file, runs every check and the browser preview, and either fixes small issues or sends Codex a follow-up.
 5. **Ship.** Claude opens the PR with a summary; the owner reviews and merges.
 
