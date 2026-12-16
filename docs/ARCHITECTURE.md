@@ -44,7 +44,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
 | D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Built |
 | D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Built |
-| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 3 will allow HTTP to the home server only, and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
+| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 3 allows plain HTTP, and the app accepts `http://` addresses only for home-network hosts (Android can't limit HTTP to an address typed in later), and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
 | D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Built |
 | D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
 | D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built |
@@ -107,6 +107,7 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
 | `createdAt` | ISO timestamp | UTC with milliseconds. Old data → `1970-01-01T00:00:00.000Z` (unknown). |
 | `updatedAt` | ISO timestamp | Set on every change and used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
+| `importedAt` | ISO timestamp \| null | **Planned (Phase 3).** When the quest came from a backup import; shown as an "Imported" label (owner). Old data → null. |
 
 Validation and defaults live in `decodeQuests`. The server uses the same function, so client and server agree on what a valid quest is.
 
@@ -157,19 +158,23 @@ Send `{ since: 0, changes: [] }` to download everything. Each accepted write adv
 
 ## 7. Offline sync client (Planned, Phase 3)
 
-- The journal moves from `localStorage` to **IndexedDB** (more space, structured, works in service workers).
-- Each local edit sets `updatedAt`, saves locally and adds the quest ID to an **outbox**.
-- Sync runs on app open, window focus, coming back online, a few seconds after edits, and every few minutes while open.
-- A sync sends the outbox and `lastRevision`, applies what comes back (skipping quests edited locally since the request was sent), then clears the sent outbox entries.
-- The footer shows the state: "Synced", "3 changes waiting", "Offline", "Server unreachable".
-- First run on a device that has an existing `localStorage` journal uploads it as changes (a merge, so nothing is lost), then keeps the old key as a backup.
+Full plan: [docs/briefs/phase-3-sync-client.md](briefs/phase-3-sync-client.md).
 
-**To solve before any device syncs** (found in the Phase 2 review):
+- The journal moves from `localStorage` to **IndexedDB**. Each edit saves the quest and adds its ID to an **outbox** in one transaction. There were no real journals to move, so devices start fresh (owner).
+- Sync runs on open, window focus, reconnecting, shortly after edits, and every 2 minutes while visible. It sends the outbox and `lastRevision`, then applies what comes back, except for quests edited since the request was sent.
+- The footer shows the state in words: "Synced", "3 changes waiting", "Offline", "Server unreachable".
 
-- **A late completion can reopen a finished occurrence.** If the PC completes a daily and the next day's occurrence, and a phone that was offline later completes the first one, the phone's fresh copy of the next occurrence is newer and overwrites the finished one. Reproduced against the server. A generated successor must not beat a real edit.
-- **An ignored edit is silent.** When the server rejects an older edit and the device has already seen that revision, the response doesn't include the server's copy, so the device keeps showing its own version. Reproduced; most likely when a device's clock is slow. The server should also return its copy of every change it ignored.
-- **Undo import and "replace" imports** restore older copies or drop quests, which the server's newer copies would override.
-- **Restoring a database backup** rewinds the server's revision counter, so devices could hold a `lastRevision` from the future and miss changes.
+How the problems found in the Phase 2 review are solved:
+
+| Problem | Solution |
+|---|---|
+| A late offline completion reopens a finished daily | A generated next occurrence gets the "unknown" 1970 `updatedAt`, so any real edit beats it. |
+| A slow clock makes a new edit look old | An edit's time is always later than the version it was made from. |
+| The server ignores an older edit silently | It returns its own copy and lists the ignored IDs. The device shows a short notice (owner). |
+| Replace and Undo import would bring back or lose quests | Nothing is removed: quests not in the file, or added by an undone import, are archived (owner). |
+| Restoring a backup rewinds the revision counter | Each backup file gets a new `journal_id`. A device that sees a new one uploads everything again, and the newest copy wins. |
+
+Known limits: when a newer edit made elsewhere replaces one that had already synced, no notice appears. Until HTTPS (Phase 4), the PC can't open the page while the server is down, though an open page keeps working.
 
 ## 8. Hosting at home (Built for home Wi-Fi, remote access planned for Phase 4)
 
@@ -218,7 +223,8 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - `Dockerfile` and `docker-compose.yml`; run on the home server over Wi-Fi.
 
 **Phase 3 — Offline sync client**
-- IndexedDB store, outbox, sync triggers, status in the footer, one-time upload of the old local journal.
+- Brief: [docs/briefs/phase-3-sync-client.md](briefs/phase-3-sync-client.md), to be built by Codex.
+- IndexedDB store, outbox, sync triggers, status in the footer, Home server panel, replaced-edit notice, "Imported" label.
 
 **Android app shell** (done, ahead of Phase 2)
 - Static export, Capacitor 9 Android project, `android:sync` / `android:open` scripts.
@@ -245,6 +251,9 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 | What are "repetition quests"? | Every 2 or 3 days, every Mon/Wed/Fri, etc. | §5 `recurrence`, Phase 5 |
 | Optional description? | Yes | §5 `description`, Phase 1 |
 | Missed daily: roll forward or break a streak? | Track streaks, leading to an XP system with streak multipliers | D14, Phases 5–6 |
+| Replace import once devices sync? | Archive quests that aren't in the file, and mark imported ones | §5 `importedAt`, §7 |
+| Tell the user when a newer edit replaces theirs? | Yes, a short notice | §7 |
+| Existing journals to move in Phase 3? | None yet | §7 |
 
 ## 12. Open questions
 
