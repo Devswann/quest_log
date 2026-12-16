@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Shows behind the status and navigation bars. Matches the phone header in globals.css. -->
+        <item name="android:windowBackground">@color/leather</item>
     </style>
 
 

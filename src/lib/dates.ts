@@ -26,3 +26,15 @@ export function formatQuestDate(value: string) {
 export function formatMonth(date: Date) {
   return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
 }
+
+// Short form for tight spaces: "Today", "Tomorrow", "Yesterday", "Friday" (within a week), "Dec 28", or "Jan 4, 2027" in another year.
+export function shortQuestDate(value: string, today: string) {
+  const date = parseLocalDate(value);
+  const days = Math.round((date.getTime() - parseLocalDate(today).getTime()) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  if (days > 1 && days < 7) return new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(date);
+  const sameYear = value.slice(0, 4) === today.slice(0, 4);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: sameYear ? undefined : "numeric" }).format(date);
+}

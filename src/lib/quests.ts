@@ -41,6 +41,10 @@ export type QuestFilters = {
   sort: "manual" | "date" | "priority" | "name";
 };
 export const INITIAL_FILTERS: QuestFilters = { view: "active", search: "", section: "", icon: "", priority: "", difficulty: "", sort: "manual" };
+// True while anything other than the view or sort order is hiding quests.
+export function isFiltering(filters: QuestFilters) {
+  return Boolean(filters.search.trim() || filters.section || filters.icon || filters.priority || filters.difficulty);
+}
 export const DEFAULT_QUEST_ICON: QuestIcon = "⚔️";
 const questIconValues = new Set<string>(QUEST_ICONS.map(icon => icon.value));
 
@@ -171,6 +175,19 @@ export function completeQuest(quests: Quest[], id: string, today: string, now: s
     });
   }
   return updated;
+}
+
+// Takes back a completion made by mistake. The next occurrence that completion created is removed too,
+// but only while it is untouched: once edited, it is the user's work and stays.
+export function undoCompletion(quests: Quest[], id: string, now: string): Quest[] {
+  const quest = quests.find(item => item.id === id);
+  if (!quest?.isComplete) return quests;
+  const next = quests.find(item => item.id === quest.nextOccurrenceId);
+  const isUntouched = next !== undefined && next.createdAt === quest.updatedAt && next.updatedAt === next.createdAt;
+  return quests
+    .filter(item => !isUntouched || item.id !== next.id)
+    .map(item => item.id === id
+      ? { ...item, isComplete: false, updatedAt: now, nextOccurrenceId: isUntouched ? null : item.nextOccurrenceId } : item);
 }
 
 export function mergeQuests(current: Quest[], imported: Quest[]) {

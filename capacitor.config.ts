@@ -6,6 +6,8 @@ const config: CapacitorConfig = {
   appId: "com.devswann.questlog",
   appName: "Quest Log",
   webDir: "out",
+  // "DARK" means light status bar icons, for our dark leather background.
+  plugins: { SystemBars: { style: "DARK" } },
 };
 
 export default config;

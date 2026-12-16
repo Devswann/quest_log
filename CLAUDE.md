@@ -82,7 +82,8 @@ Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief woul
 | Something new shown about a quest | `components/QuestDetail.tsx` (right panel) or `components/QuestIndex.tsx` (left list) |
 | New action on a quest (button) | Handler function in `components/QuestSection.tsx`, passed to the panel as an `on…` prop |
 | Saving / loading / syncing | `hooks/useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
-| Look and feel | `app/globals.css` |
+| Look and feel | `app/globals.css` (phone sizes and spacing are in its "Phone layout" section) |
+| Phone-only bars, sheet or quest row | `components/PhoneChrome.tsx`, `components/PhoneQuestRow.tsx` |
 | Server endpoints | `server/` (Hono and SQLite) |
 | Android app settings (name, ID) | `capacitor.config.ts`; native code in `android/` only for native features |
 

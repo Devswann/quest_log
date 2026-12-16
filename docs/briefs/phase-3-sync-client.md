@@ -31,7 +31,8 @@ Don't reopen these. If one turns out to be impossible, stop and report.
 7. **The server decides conflicts.** The device applies whatever the server returns, except for a quest edited locally after the request was sent.
 8. **Additive API change, still v1:** no client uses the API yet.
 9. **Order:** the journal is sorted by `createdAt`, then `id`, wherever array order matters ("Added order").
-10. **Android loads from `http://localhost`** (`androidScheme: "http"`). A page on `https://localhost` can't call a plain-HTTP server (mixed content). The app isn't installed anywhere yet, so changing its storage origin loses nothing.
+10. **Android loads from `http://localhost`** (`androidScheme: "http"`). A page on `https://localhost` can't call a plain-HTTP server (mixed content). The owner's phone has only a test install with throwaway quests, so changing its storage origin loses nothing that matters.
+11. **Undoing a completion must survive sync.** Today `undoCompletion` removes the untouched next occurrence, but a quest that was already uploaded can't be removed. Instead, archive that occurrence with a new edit time and clear the completed quest's `nextOccurrenceId`. When `completeQuest` then finds the next ID already in the journal and archived, it restores that quest with a fresh date and unchecked objectives. Decision 6 also changes the timestamp `undoCompletion` uses to recognize an untouched occurrence.
 
 ## What to build
 
@@ -79,6 +80,12 @@ Replace `useQuestStorage.ts` with a journal hook and a sync hook, named by topic
 
 ### 5. Interface (`src/components/`, `src/app/globals.css`)
 
+The phone has its own layout (ARCHITECTURE §9), added after this brief was first written. Everything below must work in both:
+
+- On a phone, the Home server button and the sync status go in the Options sheet (`PhoneSheet` in `QuestSection.tsx`), because the footer is hidden. "Access token rejected" and "Server unreachable" must also be noticeable from the quest list.
+- If the Home server panel covers the screen, count it in the depth passed to `useBackButton`, so Back closes it.
+- "Imported" also appears in `PhoneQuestRow.tsx`.
+
 - **Home server panel**, opened by a "Home server" button beside the backup buttons:
   - Address and access token fields, with **Connect**, **Sync now** and **Disconnect**.
   - When the app is served by the home server, fill in the address from the page. Don't do this in the Android app or in development.
@@ -120,7 +127,7 @@ The owner did not choose a test for imports and restored backups. Build that beh
 - `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm build:server`.
 - Start the server with a test token and a temporary database, and confirm that two sync requests and a backup work. Then stop it and delete the data.
 
-Claude checks two browsers side by side, offline use, imports, a restored backup and Docker during review. The Android app can't be built on this PC yet.
+Claude checks two browsers side by side, offline use, imports, a restored backup and Docker during review. Claude also builds the Android app and checks it on the owner's phone.
 
 ## Out of scope
 
