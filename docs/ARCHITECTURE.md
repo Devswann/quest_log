@@ -178,11 +178,11 @@ Known limits: when a newer edit made elsewhere replaces one that had already syn
 
 ## 8. Hosting at home (Built for home Wi-Fi, remote access planned for Phase 4)
 
-- The home server runs **Ubuntu Server with Docker**. The build stage runs `pnpm build` and `pnpm build:server`. The Node 24 runtime contains `out/` and `dist/server.mjs`, including the SQL migrations. Hono listens on `0.0.0.0` at `PORT` (default 1337). Compose publishes host port `QUEST_LOG_PORT` (default 1337), mounts `./data:/data`, reads the token from `.env`, and restarts unless stopped. See [setup and restore instructions](../README.md#run-the-home-server).
+- The home server runs **Ubuntu Server with Docker**. The build stage runs `pnpm build` and `pnpm build:server`. The Node 24 runtime contains `out/` and `dist/server.mjs`, including the SQL migrations. Hono listens on `0.0.0.0` at `PORT` (default 1337). Compose publishes host port `QUEST_LOG_PORT` (default 1337), mounts `./data:/data`, reads the token from `.env`, and restarts unless stopped. The container runs as an unprivileged user (ID 1000) with a read-only file system, no extra Linux capabilities, and write access only to `/data`. The port is published on IPv4 only. See [setup and restore instructions](../README.md#run-the-home-server).
 - Phase 2–3: devices open `http://<server-ip>:1337` on home Wi-Fi.
 - Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The Android app and the PC browser then use that address.
 - Updating: pull the code on the server, then `docker compose up -d --build`.
-- Backups (owner): nightly via cron, the server's `backup` command writes a consistent copy with SQLite's `VACUUM INTO` and keeps the 14 newest; plus manual JSON export from the app.
+- Backups (owner): nightly via cron, the server's `backup` command writes a consistent copy with SQLite's `VACUUM INTO` and keeps the 14 newest; plus manual JSON export from the app. A second copy goes to the owner's PC (planned, set up at deployment).
 
 ## 9. Theme and quest colors (Built)
 

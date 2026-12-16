@@ -2,11 +2,20 @@ services:
   quest-log:
     build: .
     ports:
-      - "${QUEST_LOG_PORT:-1337}:1337"
+      # IPv4 only. Docker publishes ports past ufw, and IPv6 addresses can be reachable without port forwarding.
+      - "0.0.0.0:${QUEST_LOG_PORT:-1337}:1337"
     volumes:
       - ./data:/data
     environment:
       QUEST_LOG_DB: /data/quest-log.db
       QUEST_LOG_TOKEN: ${QUEST_LOG_TOKEN:?Set QUEST_LOG_TOKEN in .env}
       QUEST_LOG_CORS_ORIGINS: ${QUEST_LOG_CORS_ORIGINS:-https://localhost,http://localhost}
+    # The app only needs to write to /data.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
