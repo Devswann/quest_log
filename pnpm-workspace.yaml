@@ -2,4 +2,5 @@
 allowBuilds:
   '@parcel/watcher': false
   '@tailwindcss/oxide': false
+  esbuild: false
   sharp: false

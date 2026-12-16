@@ -116,26 +116,26 @@ test('recurrence clamps month ends, handles leap years and advances late complet
 test('completion preserves history, resets next objectives and generates only once', () => {
   const quest = { ...starterQuests[0], recurrence: 'daily', dueDate: '2026-09-27', objectives: [{ id: 'step', description: 'Finish', isComplete: true }] };
   const source = [quest];
-  const updated = completeQuest(source, quest.id, 'next', '2026-09-27');
+  const updated = completeQuest(source, quest.id, '2026-09-27', '2026-09-27T12:00:00.000Z');
   assert.equal(updated.length, 2);
   assert.equal(updated[0].isComplete, true);
-  assert.equal(updated[0].nextOccurrenceId, 'next');
+  assert.equal(updated[0].nextOccurrenceId, 'welcome.2');
   assert.equal(updated[1].isComplete, false);
   assert.equal(updated[1].objectives[0].isComplete, false);
   assert.equal(updated[1].dueDate, '2026-09-28');
   assert.equal(source[0].isComplete, false);
-  assert.equal(completeQuest(updated, quest.id, 'duplicate', '2026-09-27'), updated);
+  assert.equal(completeQuest(updated, quest.id, '2026-09-27', '2026-09-27T12:00:00.000Z'), updated);
   const reopened = updated.map(q => q.id === quest.id ? { ...q, isComplete: false } : q);
-  assert.equal(completeQuest(reopened, quest.id, 'duplicate', '2026-09-27').length, 2);
+  assert.equal(completeQuest(reopened, quest.id, '2026-09-27', '2026-09-27T12:00:00.000Z').length, 2);
   assert.equal(objectiveProgress(quest).complete, 1);
 });
 
 test('unfinished objectives and archived quests cannot generate recurrences', () => {
   const quest = { ...starterQuests[0], recurrence: 'daily', dueDate: '2026-09-27', objectives: [{ id: 'step', description: 'Finish', isComplete: false }] };
   const source = [quest];
-  assert.equal(completeQuest(source, quest.id, 'next', '2026-09-27'), source);
+  assert.equal(completeQuest(source, quest.id, '2026-09-27', '2026-09-27T12:00:00.000Z'), source);
   const archived = [{ ...quest, isArchived: true, objectives: [] }];
-  assert.equal(completeQuest(archived, quest.id, 'next', '2026-09-27'), archived);
+  assert.equal(completeQuest(archived, quest.id, '2026-09-27', '2026-09-27T12:00:00.000Z'), archived);
 });
 
 test('merge keeps matching IDs and imports new quests including archive history', () => {

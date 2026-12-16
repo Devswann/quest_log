@@ -1,8 +1,8 @@
 # Brief: Phase 2, home server and database
 
-- **Branch:** `phase-2-server` (created by Claude from `master`)
-- **Agent / model:** Codex, `gpt-6.3-astra`
-- **Status:** Agreed with owner (December 14, 2026)
+- **Branch:** `phase-2-server` (created by Claude on top of the `codex-workflow` branch, PR #5)
+- **Agent / model:** Codex, global default (`gpt-6.3-astra`)
+- **Status:** Reviewed (agreed with owner December 14, 2026)
 
 ## Goal
 
@@ -27,6 +27,11 @@ Don't reopen these. If one turns out to be impossible, stop and report.
 7. **Access token** in the `QUEST_LOG_TOKEN` env var. The server refuses to start without one. Compare tokens in constant time.
 8. **Backups: nightly, keep the 14 newest** (owner). Use SQLite's `VACUUM INTO`, triggered by a small CLI command in the server, so the Ubuntu host needs nothing beyond Docker.
 9. **Shared validation:** the server validates quests with `decodeQuests` from `src/lib`, so client and server agree on what a valid quest is.
+
+## Already prepared by Claude
+
+- `hono`, `@hono/node-server`, `esbuild`, `tsx` and `@types/node` 24 (needed for the `node:sqlite` types) are installed and committed on this branch. Add no other packages; if one seems necessary, stop and report.
+- The Codex sandbox may block network access, writes to `.git`, or test child processes. Don't work around it. If commits are blocked, leave the changes uncommitted; if a check is blocked, name it in your report. Claude runs every check and commits during review.
 
 ## What to build
 

@@ -36,19 +36,21 @@ export default function QuestSection() {
   function focusDetails() { requestAnimationFrame(() => detailHeading.current?.focus()); }
   function focusAfterClosing() { if (selected) focusDetails(); else newButton.current?.focus(); }
   function updateQuest(id: string, change: (quest: Quest) => Quest) {
-    setQuests(current => current.map(quest => quest.id === id ? change(quest) : quest));
+    const updatedAt = new Date().toISOString();
+    setQuests(current => current.map(quest => quest.id === id ? { ...change(quest), updatedAt } : quest));
   }
 
   function openEditor(next: Editor) { setEditor(next); setCalendarOpen(false); }
   function openCalendar() { setCalendarOpen(true); setEditor(null); }
 
   function save(fields: QuestFields) {
+    const now = new Date().toISOString();
     const existing = editor?.kind === "edit" ? editor.quest : undefined;
     // Adding or unchecking an objective reopens a completed quest.
     const remainsComplete = Boolean(existing?.isComplete && fields.objectives.every(item => item.isComplete));
     const quest: Quest = existing
-      ? { ...existing, ...fields, isComplete: remainsComplete }
-      : { ...fields, id: createQuestId(), isComplete: false, isArchived: false, nextOccurrenceId: null };
+      ? { ...existing, ...fields, updatedAt: now, isComplete: remainsComplete }
+      : { ...fields, id: createQuestId(), createdAt: now, updatedAt: now, isComplete: false, isArchived: false, nextOccurrenceId: null };
     setQuests(prev => existing ? prev.map(q => q.id === quest.id ? quest : q) : [...prev, quest]);
     setFilters({ ...INITIAL_FILTERS, view: quest.isArchived ? "archived" : quest.isComplete ? "completed" : "active" });
     setSelectedId(quest.id);
@@ -72,7 +74,7 @@ export default function QuestSection() {
         updateQuest(quest.id, item => ({ ...item, isComplete: false }));
         setAnnouncement("Quest reopened. Find it in Active. Any existing next occurrence is kept.");
       } else {
-        const updated = completeQuest(quests, quest.id, createQuestId(), today);
+        const updated = completeQuest(quests, quest.id, today, new Date().toISOString());
         if (updated === quests) return;
         setQuests(updated);
         setAnnouncement(updated.length > quests.length ? "Quest completed. A new recurring quest is ready in Active." : "Quest completed. Find it in Completed.");
