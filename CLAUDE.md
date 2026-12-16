@@ -42,9 +42,11 @@ The handoff loop:
 
 1. **Decide first.** Claude settles the data-format and behavior questions and the tests with the owner. Codex never guesses at an owner decision.
 2. **Brief.** Claude writes `docs/briefs/<topic>.md` using the template there: goal, decisions, files, steps, agreed tests, checks, out of scope. It's committed, so the reasoning stays with the code.
-3. **Hand off.** Claude creates the branch and starts Codex on it, usually in the background and write-enabled. The model comes from the global Codex default (`~/.codex/config.toml`), so handoffs do not name it. While it runs, no one else edits that branch.
-4. **Review.** Claude reads the whole diff against the brief and this file, runs every check and the browser preview, and either fixes small issues or sends Codex a follow-up.
+3. **Hand off.** Claude creates the branch, installs and commits any packages the brief needs (Codex has no internet access), and starts Codex on it, usually in the background and write-enabled. The model comes from the global Codex default (`~/.codex/config.toml`), so handoffs do not name it. While it runs, no one else edits that branch.
+4. **Review.** Codex leaves its work uncommitted. Claude reads the whole diff against the brief and this file, reruns every check, does the browser and Docker checks, and either fixes small issues or sends Codex a follow-up. Claude then commits.
 5. **Ship.** Claude opens the PR with a summary; the owner reviews and merges.
+
+On Windows, Codex needs `prefer_mxc = true` under `[features]` in `~/.codex/config.toml`. The older `unelevated` sandbox blocks the tests and builds with `spawn EPERM`.
 
 Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief would cost more than the change.
 
