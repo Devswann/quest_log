@@ -20,10 +20,13 @@ On Ubuntu with Docker and the Compose plugin installed, open the repository dire
 ```sh
 cp .env.example .env
 chmod 600 .env
+mkdir -p data
 openssl rand -hex 32
 ```
 
-Paste the generated value after `QUEST_LOG_TOKEN=` in `.env`. Change `QUEST_LOG_PORT` if port 1337 is busy. Keep the token private and use a trusted home network only. HTTP sends the token and journal in plain text. Do not forward the port on the router.
+The container runs as user ID 1000, not root, so that user must own `data`. Check with `id -u`; if yours isn't 1000, run `sudo chown 1000:1000 data`. If Docker created the folder as root, run `sudo chown -R 1000:1000 data`.
+
+Paste the generated value after `QUEST_LOG_TOKEN=` in `.env`. Change `QUEST_LOG_PORT` if port 1337 is busy. Keep the token private and use a trusted home network only. HTTP sends the token and journal in plain text. Do not forward the port on the router. Docker publishes ports past `ufw`, so a `ufw` rule does not restrict this one; the access token does.
 
 ```sh
 docker compose up -d --build
@@ -47,9 +50,9 @@ To restore, pick a file from `data/backups/` and substitute its name below. Stop
 ```sh
 docker compose stop quest-log
 saved="data/before-restore-$(date +%s)"
-sudo mkdir "$saved"
-sudo mv data/quest-log.db* "$saved/"
-sudo cp data/backups/quest-log-2026-12-14T07-00-00.000Z.db data/quest-log.db
+mkdir "$saved"
+mv data/quest-log.db* "$saved/"
+cp data/backups/quest-log-2026-12-14T07-00-00.000Z.db data/quest-log.db
 docker compose start quest-log
 curl http://localhost:1337/api/v1/health
 ```
