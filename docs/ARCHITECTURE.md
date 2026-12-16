@@ -55,6 +55,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D15 | Code is grouped by **where it can run**: `lib/` (anywhere), `hooks/` and `components/` (browser), `app/` (routes); files are named by topic, never a catch-all `shared.ts` | The Phase 2 server imports `lib/` to validate synced data, so lib must never pull in browser-only React code. Topic names keep files findable as the app grows. | Built |
 | D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
 | D17 | The UI is a **static export** (`output: "export"`) | Capacitor bundles the same files the server serves. Rule: no page may need a Next.js server to render, and the API address is configurable (the app is not served from the home server). | Built |
+| D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. | Built |
 
 ## 4. Code map (today)
 
@@ -73,14 +74,19 @@ The folder a file sits in says where it can run (D15).
 | **`src/hooks/`** | React hooks, browser only. |
 | `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
 | `useToday.ts` | Today's local date, kept fresh. |
+| `usePhoneLayout.ts` | Whether the phone layout is in use. |
+| `useBackButton.ts` | Makes Back close the screen on top before leaving the app. |
 | **`server/`** | Home server: static files + `/api/v1` (Phase 2, D3). |
 | **`android/`** | Generated Android project (Capacitor). Change settings in `capacitor.config.ts`; edit files here only for native features. |
 | **`src/components/`** | UI, browser only. |
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
-| `QuestIndex.tsx` | Left panel: views, search, filters, grouped list with progress. |
-| `QuestDetail.tsx` | Right panel: quest details and actions; empty state. |
+| `QuestIndex.tsx` | The grouped quest list; on a PC, also the views and filters above it. |
+| `QuestFilterFields.tsx` | Search, filters and sorting, shared by the PC panel and the phone's Options sheet. |
+| `PhoneQuestRow.tsx` | One quest in the phone list, with the circle that completes it. |
+| `PhoneChrome.tsx` | The phone layout's bars, menu and Options sheet. |
+| `QuestDetail.tsx` | Quest details and actions; empty state. Right panel on a PC, full screen on a phone. |
 | `QuestForm.tsx` | Create/edit form. |
-| `QuestCalendar.tsx` | Date picker and month calendar. |
+| `QuestCalendar.tsx` | Date picker, month calendar, and the phone calendar with a day list. |
 | `QuestBackup.tsx` | JSON export/import with preview. |
 | `UndoNotice.tsx` | Undo banner. |
 
@@ -201,6 +207,16 @@ Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather an
 - Color never stands alone: difficulty and "Daily"/"Weekly" also appear as text.
 - The rule is a pure function in `quests.ts`: `questKind(quest)` → `"easy" | "medium" | "hard" | "repeatable"`, mapped to a `quest-kind-*` CSS class. `questKindLabel(quest)` gives the matching text ("Daily · Hard", "Easy", "Quest").
 
+### Phone layout (Built)
+
+Used at 700px wide or less, and on a phone held sideways. The media query is written twice, in `globals.css` and `usePhoneLayout.ts`; keep them the same.
+
+- **The quest list fills the screen.** The view is a dropdown in the top bar. Search, filters, sorting and backup are in the Options sheet, and a gold dot plus a "Filters on" line show when filters hide quests. The bottom bar has Quests, New quest and Calendar.
+- **One tap on the circle completes a quest**, with Undo for 8 seconds. With unfinished objectives, the circle shows progress (1/3) and opens the quest instead. Undo also takes back the next occurrence that completion created, unless it has been changed.
+- **Sizes:** names 15px, body 14px, nothing under 12px, tap areas at least 44px.
+- **Less decoration:** no frames, emblem or reward text. Quest colors, gold titles, leather and parchment stay. The circle takes the place of the colored stripe.
+- **Back** closes the screen on top. `useBackButton` gives each open screen a browser history entry, and `MainActivity.java` passes Android's Back button to the page.
+
 ## 10. Roadmap
 
 Tests for each phase are proposed and agreed with the owner before they're written.
@@ -228,8 +244,8 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 
 **Android app shell** (done, ahead of Phase 2)
 - Static export, Capacitor 9 Android project, `android:sync` / `android:open` scripts.
-- Building the APK needs Android Studio on the PC (see README).
-- Known gaps until later phases: the app keeps its own separate journal until sync (Phase 3); **Export backup is expected not to work inside the app** (Android's web view ignores browser downloads; untested until the first APK build), to be fixed with the Filesystem/Share plugins; Georgia isn't on Android, so headings use the phone's serif font.
+- Building the APK needs Android Studio on the PC (see README). First installed on the owner's phone in December 2026.
+- Known gaps until later phases: the app keeps its own separate journal until sync (Phase 3); **Export backup is expected not to work inside the app** (Android's web view ignores browser downloads; not yet tested on the phone), to be fixed with the Filesystem/Share plugins; Georgia isn't on Android, so headings use the phone's serif font.
 
 **Phase 4 — Remote access and app polish**
 - Tailscale HTTPS so the app syncs from anywhere.

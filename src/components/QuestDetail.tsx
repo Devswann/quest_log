@@ -1,10 +1,11 @@
 import { Ref } from "react";
-import { formatQuestDate } from "@/lib/dates";
+import { formatQuestDate, shortQuestDate } from "@/lib/dates";
 import { objectiveProgress, Quest, questKind, questKindLabel } from "@/lib/quests";
 
-export function QuestDetail({ quest, today, headingRef, onToggleComplete, onToggleObjective, onEdit, onArchive, onRestore }: {
+export function QuestDetail({ quest, today, isPhone, headingRef, onToggleComplete, onToggleObjective, onEdit, onArchive, onRestore }: {
   quest: Quest;
   today: string;
+  isPhone: boolean; // Phones show a shorter page; Edit and Archive move to the top bar.
   headingRef: Ref<HTMLHeadingElement>;
   onToggleComplete: () => void;
   onToggleObjective: (objectiveId: string) => void;
@@ -18,17 +19,19 @@ export function QuestDetail({ quest, today, headingRef, onToggleComplete, onTogg
   const isOverdue = !quest.isComplete && !quest.isArchived && quest.dueDate && quest.dueDate < today;
 
   return <>
-    <p className="eyebrow">{quest.section} <span aria-hidden="true"> / </span> {status} · {quest.priority} priority</p>
+    {!isPhone && <p className="eyebrow">{quest.section} <span aria-hidden="true"> / </span> {status} · {quest.priority} priority</p>}
     <h2 ref={headingRef} tabIndex={-1}><span className="detail-icon" aria-hidden="true">{quest.icon}</span>{quest.questName}</h2>
     <p className={`quest-kind-badge quest-kind-${questKind(quest)}`}><span aria-hidden="true">{quest.recurrence !== "none" ? "↻" : "!"}</span> {questKindLabel(quest)}</p>
-    <div className="ornament" aria-hidden="true">◆</div>
+    {isPhone
+      ? <p className="detail-summary">{[quest.section, status, quest.dueDate && `${isOverdue ? "Was due" : "Due"}: ${shortQuestDate(quest.dueDate, today)}`, `${quest.priority[0].toUpperCase()}${quest.priority.slice(1)} priority`].filter(Boolean).join(" · ")}</p>
+      : <div className="ornament" aria-hidden="true">◆</div>}
 
     {quest.description && <>
-      <h3>Description</h3>
+      {!isPhone && <h3>Description</h3>}
       <p className="description">{quest.description}</p>
     </>}
 
-    {quest.dueDate && <p className="quest-date"><span aria-hidden="true">◆</span> Quest date: <time dateTime={quest.dueDate}>{formatQuestDate(quest.dueDate)}</time></p>}
+    {!isPhone && quest.dueDate && <p className="quest-date"><span aria-hidden="true">◆</span> Quest date: <time dateTime={quest.dueDate}>{formatQuestDate(quest.dueDate)}</time></p>}
     {isOverdue && <p className="overdue-label">Overdue — this quest is still waiting for you.</p>}
     {quest.recurrence !== "none" && <p className="form-help">Repeats {quest.recurrence}.{quest.nextOccurrenceId ? " Its next occurrence has already been created." : " Completing this occurrence schedules the next one."}</p>}
 
@@ -44,10 +47,10 @@ export function QuestDetail({ quest, today, headingRef, onToggleComplete, onTogg
       </ul>
     </section>}
 
-    <div className="reward">
+    {!isPhone && <div className="reward">
       <h3>{quest.isComplete ? "Quest complete" : "Your reward"}</h3>
       <p>{quest.isComplete ? "Another step forward. Take a moment to appreciate your progress." : "The satisfaction of a promise kept to yourself."}</p>
-    </div>
+    </div>}
 
     {!quest.isComplete && unfinishedObjectiveCount > 0 && <p className="objective-requirement">Complete {unfinishedObjectiveCount} remaining objective{unfinishedObjectiveCount === 1 ? "" : "s"} to finish this quest.</p>}
 
@@ -56,8 +59,8 @@ export function QuestDetail({ quest, today, headingRef, onToggleComplete, onTogg
         ? <button className="red-button" onClick={onRestore}>Restore quest</button>
         : <>
           <button className="red-button" disabled={!quest.isComplete && unfinishedObjectiveCount > 0} onClick={onToggleComplete}>{quest.isComplete ? "Reopen quest" : "Complete quest"}</button>
-          <button onClick={onEdit}>Edit</button>
-          <button className="quiet-button" onClick={onArchive}>Archive quest</button>
+          {!isPhone && <button onClick={onEdit}>Edit</button>}
+          {!isPhone && <button className="quiet-button" onClick={onArchive}>Archive quest</button>}
         </>}
     </div>
   </>;

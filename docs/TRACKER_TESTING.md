@@ -15,6 +15,17 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 9. Create quests with each difficulty and one with Daily repeat. In the index, easy is green, medium or not set is yellow, hard is red and the daily is blue, each with a text label. The detail badge shows the same color and label. A quest saved with only a name shows no Description heading. Filter by difficulty, including Not set.
 10. Reload and verify content, archive status, priority, recurrence and objective progress. Filters intentionally reset after refresh. Try keyboard-only navigation, narrow mobile width and large text zoom.
 
+## On a phone
+
+1. The quest list should fill the screen. Switch views with the dropdown at the top left.
+2. Tap a circle to complete a quest, then tap Undo. For a daily quest, tomorrow's copy should appear and then disappear again.
+3. A quest with unfinished objectives shows progress in its circle. Tapping it should open the quest, not complete it.
+4. Open Options, set a filter and tap Done. A gold dot and a "Filters on" line should show, and Clear should bring every quest back.
+5. Press Back from Options, an open quest, the edit form and the calendar. Each press closes one screen; from the list, Back leaves the app.
+6. Add a quest. The keyboard shouldn't hide the box you're typing in.
+7. Archive a quest from its ⋮ menu, then tap Undo.
+8. Turn the phone sideways. The phone layout should stay.
+
 ## How the implementation works
 
 `quests.ts` owns the data model, migration/validation, date views, search/sort logic and recurrence transition. This allows automated tests to cover the rules without needing a browser.
