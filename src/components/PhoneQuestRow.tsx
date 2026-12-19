@@ -10,6 +10,7 @@ export default function PhoneQuestRow({ quest, today, onSelect, onToggleComplete
   const hasUnfinishedObjectives = !quest.isComplete && progress.complete < progress.total;
   const details = [
     questKindLabel(quest),
+    quest.importedAt && "Imported",
     quest.priority !== "normal" && `${quest.priority === "high" ? "High" : "Low"} priority`,
     quest.dueDate && `${isOverdue ? "Overdue: " : ""}${shortQuestDate(quest.dueDate, today)}`,
   ].filter(Boolean).join(" · ");

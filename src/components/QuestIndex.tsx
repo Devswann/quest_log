@@ -33,7 +33,7 @@ export default function QuestIndex({ quests, filters, today, selectedId, loading
           return <li key={quest.id}><button className={`quest-item quest-kind-${questKind(quest)}`} aria-current={selectedId === quest.id ? "true" : undefined} onClick={() => onSelect(quest)}>
             <span className="quest-icon" aria-hidden="true">{quest.icon}</span>
             <span className="quest-row-content"><span className="quest-name">{quest.questName}</span>
-              <span className="quest-row-meta">{questKindLabel(quest)} · {quest.priority} priority{quest.dueDate ? ` · ${overdue ? "Overdue: " : "Due: "}${quest.dueDate}` : ""}</span>
+              <span className="quest-row-meta">{questKindLabel(quest)} · {quest.priority} priority{quest.importedAt && " · Imported"}{quest.dueDate ? ` · ${overdue ? "Overdue: " : "Due: "}${quest.dueDate}` : ""}</span>
               {progress.total > 0 && <span className="row-progress"><span>{progress.complete}/{progress.total} objectives</span><progress aria-label={`${quest.questName} objectives`} max={progress.total} value={progress.complete} /></span>}
             </span><span className="quest-arrow" aria-hidden="true">›</span>
           </button></li>;

@@ -5,6 +5,8 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const config: CapacitorConfig = {
   appId: "com.devswann.questlog",
   appName: "Quest Log",
+  // An HTTPS WebView would block requests to a plain HTTP home server as mixed content.
+  server: { androidScheme: "http" },
   webDir: "out",
   // "DARK" means light status bar icons, for our dark leather background.
   plugins: { SystemBars: { style: "DARK" } },

@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
-import { decodeQuests, encodeQuests, type Quest } from "@/lib/quests";
+import { addedOrder, decodeQuests, encodeQuests, type Quest } from "@/lib/quests";
 import pkg from "../package.json";
 import { readQuests, sync } from "./db";
 
@@ -46,7 +46,7 @@ export function createApp(db: DatabaseSync, token: string) {
     }
     return c.json(sync(db, since, changes));
   });
-  app.get("/api/v1/export", c => c.body(encodeQuests(readQuests(db)), 200, {
+  app.get("/api/v1/export", c => c.body(encodeQuests(readQuests(db).sort(addedOrder)), 200, {
     "Content-Type": "application/json; charset=UTF-8",
   }));
   return app;

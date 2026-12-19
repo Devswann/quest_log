@@ -64,10 +64,11 @@ export type Quest = {
   nextOccurrenceId: string | null;
   createdAt: string;
   updatedAt: string;
+  importedAt: string | null;
 };
 
-export const STORAGE_KEY = "quest-log:v1";
-const UNKNOWN_TIME = "1970-01-01T00:00:00.000Z";
+export const MAX_QUESTS = 10000;
+export const UNKNOWN_TIME = "1970-01-01T00:00:00.000Z";
 
 function isTimestamp(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -78,7 +79,7 @@ function isTimestamp(value: unknown): value is string {
 export const starterQuests: Quest[] = [{
   id: "welcome",
   questName: "Your adventure begins",
-  description: "Every great adventure starts with a single step.\n\nCreate your first quest: choose a goal, describe what success looks like, and give it a section such as Home, Work, or Learning.\n\nWhen you finish, mark it complete. Your progress will be kept in this browser.",
+  description: "Every great adventure starts with a single step.\n\nCreate your first quest: choose a goal, describe what success looks like, and give it a section such as Home, Work, or Learning.\n\nWhen you finish, mark it complete. Your progress will be kept on this device.",
   section: "Getting started",
   icon: DEFAULT_QUEST_ICON,
   isComplete: false,
@@ -91,6 +92,7 @@ export const starterQuests: Quest[] = [{
   nextOccurrenceId: null,
   createdAt: UNKNOWN_TIME,
   updatedAt: UNKNOWN_TIME,
+  importedAt: null,
 }];
 
 export function encodeQuests(quests: Quest[]) {
@@ -165,34 +167,74 @@ export function completeQuest(quests: Quest[], id: string, today: string, now: s
   if (!quest || quest.isArchived || quest.isComplete || quest.objectives.some(item => !item.isComplete)) return quests;
   const successor = quest.recurrence !== "none" && !quest.nextOccurrenceId
     ? nextOccurrenceId(id) : quest.nextOccurrenceId;
+  const next = quests.find(item => item.id === successor);
+  const restore = !quest.nextOccurrenceId && next?.isArchived;
+  // A new occurrence gets the oldest possible time, so any real edit of it on another device wins.
+  // Bringing back an archived one is a real edit: it must beat the archived copy on the server.
+  const updatedAt = editTime(quest.updatedAt, restore ? editTime(next.updatedAt, now) : now);
   const updated = quests.map(item => item.id === id
-    ? { ...item, isComplete: true, updatedAt: now, nextOccurrenceId: successor } : item);
-  if (successor && !quest.nextOccurrenceId && !quests.some(item => item.id === successor)) {
-    updated.push({
-      ...quest, id: successor, createdAt: now, updatedAt: now,
+    ? { ...item, isComplete: true, updatedAt, nextOccurrenceId: successor } : item);
+  if (successor && !quest.nextOccurrenceId && (!next || restore)) {
+    const occurrence = {
+      ...quest, id: successor, createdAt: next?.createdAt ?? now, importedAt: null,
+      updatedAt: restore ? updatedAt : UNKNOWN_TIME,
       dueDate: nextQuestDate(quest.dueDate ?? today, quest.recurrence, today),
       objectives: quest.objectives.map(item => ({ ...item, isComplete: false })),
-    });
+    };
+    if (next) updated[quests.indexOf(next)] = occurrence;
+    else updated.push(occurrence);
   }
   return updated;
 }
 
-// Takes back a completion made by mistake. The next occurrence that completion created is removed too,
-// but only while it is untouched: once edited, it is the user's work and stays.
+// Takes back a completion made by mistake. The next occurrence is archived too, but only while it is
+// untouched: once edited, it is the user's work and stays. It can't be removed, because the server may have it.
 export function undoCompletion(quests: Quest[], id: string, now: string): Quest[] {
   const quest = quests.find(item => item.id === id);
   if (!quest?.isComplete) return quests;
   const next = quests.find(item => item.id === quest.nextOccurrenceId);
-  const isUntouched = next !== undefined && next.createdAt === quest.updatedAt && next.updatedAt === next.createdAt;
-  return quests
-    .filter(item => !isUntouched || item.id !== next.id)
-    .map(item => item.id === id
-      ? { ...item, isComplete: false, updatedAt: now, nextOccurrenceId: isUntouched ? null : item.nextOccurrenceId } : item);
+  const untouched = next && (next.updatedAt === UNKNOWN_TIME || next.updatedAt === quest.updatedAt);
+  return quests.map(item => {
+    if (item === quest) return { ...item, isComplete: false, updatedAt: editTime(item.updatedAt, now),
+      nextOccurrenceId: untouched ? null : item.nextOccurrenceId };
+    if (untouched && item === next) return { ...item, isArchived: true, updatedAt: editTime(item.updatedAt, now) };
+    return item;
+  });
 }
 
-export function mergeQuests(current: Quest[], imported: Quest[]) {
+// An edit always counts as newer than the version it was made from, even if this device's clock is slow.
+export function editTime(previous: string, now: string) {
+  return new Date(Math.max(Date.parse(previous) + 1, Date.parse(now))).toISOString();
+}
+
+export function addedOrder(a: Quest, b: Quest) {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+export function mergeQuests(current: Quest[], imported: Quest[], now: string) {
   const ids = new Set(current.map(quest => quest.id));
-  return [...current, ...imported.filter(quest => !ids.has(quest.id))];
+  const added = imported.filter(quest => !ids.has(quest.id));
+  if (current.length + added.length > MAX_QUESTS) throw new Error("Too many quests");
+  return added.map(quest => ({ ...quest, importedAt: now }));
+}
+
+export function replaceQuests(current: Quest[], imported: Quest[], now: string) {
+  const previous = new Map(current.map(q => [q.id, q]));
+  const changes = imported.map(quest => {
+    const existing = previous.get(quest.id);
+    previous.delete(quest.id);
+    return { ...quest, importedAt: now, updatedAt: editTime(quest.updatedAt, existing ? editTime(existing.updatedAt, now) : now) };
+  });
+  if (changes.length + previous.size > MAX_QUESTS) throw new Error("Too many quests");
+  return [...changes, ...Array.from(previous.values()).filter(q => !q.isArchived)
+    .map(q => ({ ...q, isArchived: true, updatedAt: editTime(q.updatedAt, now) }))];
+}
+
+// Only IDs touched by this import are in the snapshot. A missing prior value means an addition.
+export function undoImport(current: Quest[], before: Map<string, Quest | undefined>, now: string) {
+  return current.filter(q => before.has(q.id)).map(q => ({
+    ...(before.get(q.id) ?? { ...q, isArchived: true }), updatedAt: editTime(q.updatedAt, now),
+  }));
 }
 
 // Treat browser storage as external input, rather than trusting a TypeScript cast.
@@ -201,7 +243,7 @@ export function decodeQuests(raw: string): Quest[] {
   if (!data || typeof data !== "object" || !("version" in data) || data.version !== 1 || !("quests" in data) || !Array.isArray(data.quests)) {
     throw new Error("Unsupported saved quest data");
   }
-  if (data.quests.length > 10000) throw new Error("Too many saved quests");
+  if (data.quests.length > MAX_QUESTS) throw new Error("Too many saved quests");
   const ids = new Set<string>();
   const quests: Quest[] = [];
   for (const quest of data.quests) {
@@ -218,6 +260,8 @@ export function decodeQuests(raw: string): Quest[] {
     const nextOccurrenceId = "nextOccurrenceId" in quest ? quest.nextOccurrenceId : null;
     const createdAt = "createdAt" in quest ? quest.createdAt : UNKNOWN_TIME;
     const updatedAt = "updatedAt" in quest ? quest.updatedAt : UNKNOWN_TIME;
+    const importedAt = "importedAt" in quest ? quest.importedAt : null;
+    if (importedAt !== null && !isTimestamp(importedAt)) throw new Error("Invalid import timestamp");
     if (!isTimestamp(createdAt) || !isTimestamp(updatedAt)) throw new Error("Invalid quest timestamp");
     if (!Array.isArray(objectives) || objectives.length > 50) throw new Error("Invalid saved quest objectives");
     if (dueDate !== null && (typeof dueDate !== "string" || !isValidDate(dueDate))) throw new Error("Invalid saved quest date");
@@ -236,7 +280,7 @@ export function decodeQuests(raw: string): Quest[] {
       objectiveIds.add(objective.id);
     }
     ids.add(quest.id);
-    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId, createdAt, updatedAt });
+    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId, createdAt, updatedAt, importedAt });
   }
   return quests;
 }

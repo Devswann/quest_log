@@ -37,14 +37,15 @@ test("two devices sync and export through the authenticated API", async t => {
   const a = { ...starterQuests[0], updatedAt: "2026-12-14T09:00:00.000Z" };
   const other = { ...a, id: "other" };
   const upload = await sync(0, [a, other]);
-  assert.deepEqual(await sync(0), { revision: upload.revision, quests: [a, other] });
+  const { journalId } = upload;
+  assert.deepEqual(await sync(0), { journalId, ignored: [], revision: upload.revision, quests: [other, a] });
   const older = { ...a, questName: "Old edit", updatedAt: "2026-12-14T08:00:00.000Z" };
-  assert.deepEqual(await sync(0, [older]), upload);
+  assert.deepEqual(await sync(0, [older]), { ...upload, ignored: [a.id] });
   const newer = { ...a, questName: "New edit", updatedAt: "2026-12-14T10:00:00.000Z" };
   const latest = await sync(upload.revision, [newer]);
-  assert.deepEqual(latest, { revision: upload.revision + 1, quests: [newer] });
+  assert.deepEqual(latest, { journalId, ignored: [], revision: upload.revision + 1, quests: [newer] });
   assert.deepEqual(await sync(upload.revision), latest);
-  assert.deepEqual(await sync(latest.revision), { revision: latest.revision, quests: [] });
+  assert.deepEqual(await sync(latest.revision), { journalId, ignored: [], revision: latest.revision, quests: [] });
 
   const exported = await app.request("/api/v1/export", { headers });
   assert.deepEqual(decodeQuests(await exported.text()), [other, newer]);

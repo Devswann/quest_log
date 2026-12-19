@@ -41,10 +41,10 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D1 | **SQLite** on the home server, one file | One user, small data. No separate database server to run. Backup = copy one file. Quests are stored as JSON documents (see §6), which gives the flexibility of a NoSQL store with none of the operating cost. | Built |
 | D2 | Use Node's built-in `node:sqlite` module; fall back to `better-sqlite3` if it falls short | No extra dependency or native build on Windows. | Built |
 | D3 | ~~API lives in the same Next.js app~~ **Revised by D17:** a small Node server in `server/` serves `out/` and `/api/v1`, importing `src/lib` for validation. Framework: **Hono** (owner) | A static export can't contain Next.js API routes. One server process still does both jobs, so deployment stays one container. Hono is small, typed and readable. | Built |
-| D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Planned |
+| D4 | **Offline-first**: every device keeps a full local copy and syncs | Tick off a daily on the bus; the app never waits for the server. | Built |
 | D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Built |
 | D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Built |
-| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The app no longer needs HTTPS to install (D9), but Android blocks plain-HTTP API calls by default: Phase 3 allows plain HTTP, and the app accepts `http://` addresses only for home-network hosts (Android can't limit HTTP to an address typed in later), and Tailscale later gives HTTPS and private remote access without opening the router. | Planned |
+| D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The Android app loads from `http://localhost` to avoid mixed content. Android cannot restrict HTTP to an address entered later, so the client limits HTTP to home network hosts. Android 17 also blocks the home network until the user allows it, so the app asks on Connect. Tailscale will provide private remote access. | Built for Wi-Fi, HTTPS planned |
 | D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Built |
 | D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
 | D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built |
@@ -70,9 +70,11 @@ The folder a file sits in says where it can run (D15).
 | `quests.ts` | Quest types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, quest kind/color rule, merge. |
 | `dates.ts` | `YYYY-MM-DD` validation, today's local date, local parsing, display formatting. |
 | `ids.ts` | UUID generation and deterministic repeat IDs. |
-| `sync.ts` | Last-write-wins comparison. |
+| `sync.ts` | Last-write-wins comparison, address checks, request batching and response validation/application. |
 | **`src/hooks/`** | React hooks, browser only. |
-| `useQuestStorage.ts` | Loads/saves the journal in `localStorage` (to be replaced by the sync store, Phase 3). |
+| `useJournal.ts`, `journal.ts` | Journal state, IndexedDB transactions and tab notifications. |
+| `useSync.ts` | Sync scheduling, status and notices. |
+| `localNetwork.ts` | Asks Android 17 and later for permission to reach the home network (native side: `LocalNetworkPlugin.java`). |
 | `useToday.ts` | Today's local date, kept fresh. |
 | `usePhoneLayout.ts` | Whether the phone layout is in use. |
 | `useBackButton.ts` | Makes Back close the screen on top before leaving the app. |
@@ -87,10 +89,11 @@ The folder a file sits in says where it can run (D15).
 | `QuestDetail.tsx` | Quest details and actions; empty state. Right panel on a PC, full screen on a phone. |
 | `QuestForm.tsx` | Create/edit form. |
 | `QuestCalendar.tsx` | Date picker, month calendar, and the phone calendar with a day list. |
+| `HomeServer.tsx` | Connection controls shared by desktop and phone. |
 | `QuestBackup.tsx` | JSON export/import with preview. |
 | `UndoNotice.tsx` | Undo banner. |
 
-Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` → derived lists and selected quest → `QuestIndex` / `QuestDetail` → user action → handler in `QuestSection` → new `quests` array → saved.
+IndexedDB feeds `useJournal`. The list and details derive from its quests. Actions in `QuestSection` save changed quests and queue uploads together. Sync writes server results directly to IndexedDB and reloads the journal.
 
 ## 5. Data model
 
@@ -113,7 +116,7 @@ Data flow: storage → `useQuestStorage` → `quests` array in `QuestSection` �
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
 | `createdAt` | ISO timestamp | UTC with milliseconds. Old data → `1970-01-01T00:00:00.000Z` (unknown). |
 | `updatedAt` | ISO timestamp | Set on every change and used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
-| `importedAt` | ISO timestamp \| null | **Planned (Phase 3).** When the quest came from a backup import; shown as an "Imported" label (owner). Old data → null. |
+| `importedAt` | ISO timestamp \| null | When the quest came from a backup import; shown as an "Imported" label (owner). Old data → null. |
 
 Validation and defaults live in `decodeQuests`. The server uses the same function, so client and server agree on what a valid quest is.
 
@@ -127,10 +130,10 @@ Completing a repeating quest keeps it as history and creates one new occurrence:
 - Views: Today/Upcoming/Overdue show only unfinished, unarchived quests. The calendar shows only dated, unarchived quests.
 - `nextOccurrenceId` stops a reopened-then-recompleted occurrence from creating a second successor. To end a series, set the active occurrence to "Does not repeat" or archive it.
 - A completed quest reopens automatically if an objective is unchecked or an unfinished one is added.
-- Import merge keeps the existing quest when IDs match; replace needs explicit confirmation. Undo import is an in-memory snapshot, lost on refresh or the next import. Undo archive remembers only the last archived ID.
+- Import merge keeps the existing quest when IDs match; replace needs explicit confirmation. Undo import remembers only affected IDs and their previous values in memory until refresh or the next import. Undo archive remembers only the last archived ID.
 - Limits: 10,000 quests per journal, 5 MB import file, 50 objectives of ≤200 characters.
 
-## 6. Server and database (Built, Phase 2)
+## 6. Server and database (Built)
 
 The server lives in `server/` (D3, revised): it serves the static UI in `out/` and the API below.
 
@@ -157,18 +160,21 @@ Except for health and CORS preflight, requests require `Authorization: Bearer <t
 | Method & path | Purpose |
 |---|---|
 | `GET /api/v1/health` | Returns `{ ok: true, version }` with the package version. No token needed. |
-| `POST /api/v1/sync` | Body `{ since: number, changes: Quest[] }`. Server applies each change if its `updatedAt` is newer than or equal to the stored one, then returns `{ revision: number, quests: Quest[] }` with everything written after `since`. |
+| `POST /api/v1/sync` | Body `{ since: number, changes: Quest[] }`. Server applies each change if its `updatedAt` is newer than or equal to the stored one, then returns `{ revision, journalId, quests, ignored }`. Quests include changes after `since` plus the server copy for each ignored older edit, once per ID. |
 | `GET /api/v1/export` | Full journal in the existing backup format. |
 
-Send `{ since: 0, changes: [] }` to download everything. Each accepted write advances the revision once, including equal timestamps. The writes, revision counter and response query share one transaction. Invalid JSON, revisions or quests return 400, failed authentication returns 401, and sync bodies over 5 MB return 413. Phase 3 will add client sync and response validation.
+Send `{ since: 0, changes: [] }` to download everything. Each accepted write advances the revision once, including equal timestamps. The writes, revision counter and response query share one transaction. Invalid JSON, revisions or quests return 400, failed authentication returns 401, and sync bodies over 5 MB return 413. Migration 002 stores a random journal ID in meta. Backup assigns the copy a fresh ID after VACUUM INTO.
 
-## 7. Offline sync client (Planned, Phase 3)
+## 7. Offline sync client (Built, Phase 3)
 
 Full plan: [docs/briefs/phase-3-sync-client.md](briefs/phase-3-sync-client.md).
 
-- The journal moves from `localStorage` to **IndexedDB**. Each edit saves the quest and adds its ID to an **outbox** in one transaction. There were no real journals to move, so devices start fresh (owner).
-- Sync runs on open, window focus, reconnecting, shortly after edits, and every 2 minutes while visible. It sends the outbox and `lastRevision`, then applies what comes back, except for quests edited since the request was sent.
-- The footer shows the state in words: "Synced", "3 changes waiting", "Offline", "Server unreachable".
+- The journal uses **IndexedDB**. Old localStorage data stays untouched. Each edit saves the quest and adds its ID to an **outbox** in one transaction. There were no real journals to move, so devices start fresh (owner).
+- Sync runs on open, on returning to the app or window, on reconnecting, 2 seconds after edits, and every 2 minutes while visible. It sends the outbox and `lastRevision`, then applies what comes back, except for quests edited since the request was sent.
+- Requests carry about 1 MB of changes at a time. Each response is validated, then committed only if the stored connection and cursor still match. Unsent and newly edited quests stay queued. BroadcastChannel tells other tabs to reload. Added order uses creation time, then ID.
+- Requests time out after 10 seconds. Retries back off from 5 seconds to 5 minutes. A rejected token stops retries until changed. Disconnect forgets credentials and queues the journal. The untouched starter stays local and disappears on first success.
+- Undo completion archives an untouched successor and clears the link. Completing again restores the same ID with unchecked objectives and a fresh date. Both quests share an edit time newer than either prior version, so Undo can recognize another untouched successor.
+- The footer or phone Options sheet shows the state in words: "Synced", "3 changes waiting", "Offline", "Server unreachable".
 
 How the problems found in the Phase 2 review are solved:
 
@@ -211,7 +217,7 @@ Palette variables live at the top of `globals.css` (`--gold #ffd100`, leather an
 
 Used at 700px wide or less, and on a phone held sideways. The media query is written twice, in `globals.css` and `usePhoneLayout.ts`; keep them the same.
 
-- **The quest list fills the screen.** The view is a dropdown in the top bar. Search, filters, sorting and backup are in the Options sheet, and a gold dot plus a "Filters on" line show when filters hide quests. The bottom bar has Quests, New quest and Calendar.
+- **The quest list fills the screen.** The view is a dropdown in the top bar. Search, filters, sorting, backup and Home server controls are in the Options sheet, and a gold dot plus a "Filters on" line show when filters hide quests. The bottom bar has Quests, New quest and Calendar.
 - **One tap on the circle completes a quest**, with Undo for 8 seconds. With unfinished objectives, the circle shows progress (1/3) and opens the quest instead. Undo also takes back the next occurrence that completion created, unless it has been changed.
 - **Sizes:** names 15px, body 14px, nothing under 12px, tap areas at least 44px.
 - **Less decoration:** no frames, emblem or reward text. Quest colors, gold titles, leather and parchment stay. The circle takes the place of the colored stripe.
@@ -238,14 +244,14 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - SQLite setup and migrations, `/api/v1/health`, `/sync`, `/export`, token check.
 - `Dockerfile` and `docker-compose.yml`; run on the home server over Wi-Fi.
 
-**Phase 3 — Offline sync client**
-- Brief: [docs/briefs/phase-3-sync-client.md](briefs/phase-3-sync-client.md), to be built by Codex.
+**Phase 3 — Offline sync client** (done)
+- Brief: [docs/briefs/phase-3-sync-client.md](briefs/phase-3-sync-client.md), built by Codex.
 - IndexedDB store, outbox, sync triggers, status in the footer, Home server panel, replaced-edit notice, "Imported" label.
 
 **Android app shell** (done, ahead of Phase 2)
 - Static export, Capacitor 9 Android project, `android:sync` / `android:open` scripts.
 - Building the APK needs Android Studio on the PC (see README). First installed on the owner's phone in December 2026.
-- Known gaps until later phases: the app keeps its own separate journal until sync (Phase 3); **Export backup is expected not to work inside the app** (Android's web view ignores browser downloads; not yet tested on the phone), to be fixed with the Filesystem/Share plugins; Georgia isn't on Android, so headings use the phone's serif font.
+- Known gaps until later phases: **Export backup is expected not to work inside the app** (Android's web view ignores browser downloads; not yet tested on the phone), to be fixed with the Filesystem/Share plugins; Georgia isn't on Android, so headings use the phone's serif font.
 
 **Phase 4 — Remote access and app polish**
 - Tailscale HTTPS so the app syncs from anywhere.
