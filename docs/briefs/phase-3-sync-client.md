@@ -2,7 +2,7 @@
 
 - **Branch:** `phase-3-sync-client` (created by Claude from `master`)
 - **Agent / model:** Codex, global default
-- **Status:** Agreed with owner (December 15, 2026)
+- **Status:** Agreed with owner (December 15, 2026; undo test and decision 12 added December 18)
 
 ## Goal
 
@@ -33,6 +33,7 @@ Don't reopen these. If one turns out to be impossible, stop and report.
 9. **Order:** the journal is sorted by `createdAt`, then `id`, wherever array order matters ("Added order").
 10. **Android loads from `http://localhost`** (`androidScheme: "http"`). A page on `https://localhost` can't call a plain-HTTP server (mixed content). The owner's phone has only a test install with throwaway quests, so changing its storage origin loses nothing that matters.
 11. **Undoing a completion must survive sync.** Today `undoCompletion` removes the untouched next occurrence, but a quest that was already uploaded can't be removed. Instead, archive that occurrence with a new edit time and clear the completed quest's `nextOccurrenceId`. When `completeQuest` then finds the next ID already in the journal and archived, it restores that quest with a fresh date and unchecked objectives. Decision 6 also changes the timestamp `undoCompletion` uses to recognize an untouched occurrence.
+12. **A restored next occurrence is a real edit.** When `completeQuest` restores an archived occurrence (decision 11), it can't use the 1970 time from decision 6: the archived copy on the server would win and hide the quest again. Give the completed quest and the restored occurrence the same new edit time, later than both earlier versions. `undoCompletion` then treats the next occurrence as untouched when its `updatedAt` is the 1970 time **or** equals the completed quest's `updatedAt`, so completing and undoing can be repeated. Keep the 1970 time in one named constant.
 
 ## What to build
 
@@ -114,11 +115,12 @@ The phone has its own layout (ARCHITECTURE §9), added after this brief was firs
 
 ## Tests (agreed with the owner)
 
-Write only these, in a new test file. Each simulates two devices with the pure sync functions, talking to the real Hono app and a temporary database. Update existing tests only where a signature changed.
+Write only these four. Tests 1 to 3 go in a new test file, and each simulates two devices with the pure sync functions, talking to the real Hono app and a temporary database. Test 4 goes in `tests/storage.test.mjs`, beside the other completion tests. Update existing tests only where a signature or a decided behavior changed, and list each one in your report.
 
 1. **Finished dailies stay finished.** The PC completes a daily and its next occurrence. The phone, offline since before that, then completes the first one and syncs. The next occurrence stays completed on both. *Protects:* the bug found in the Phase 2 review.
 2. **Both devices end up the same.** Edits to the same quest settle on one version on both devices; a device with a slow clock can still edit a quest it has seen; a rejected edit is replaced by the server's copy and reported for the notice. *Protects:* devices silently disagreeing.
 3. **Offline edits are never lost.** Changes stay waiting after a failed sync, and sending them twice is harmless. An edit made while a sync is running survives the response and is sent next time. *Protects:* offline use.
+4. **Undoing a completion puts the quest back.** Complete a repeating quest with checked objectives, then undo: everything about it matches the original except a later `updatedAt`, and its untouched next occurrence is archived. Completing it again restores that same occurrence (same ID, not archived, objectives unchecked) without a duplicate, and undoing again still works. A next occurrence that was edited stays exactly as it is when the completion is undone. *Protects:* a mistaken tap on the phone losing or duplicating quests.
 
 The owner did not choose a test for imports and restored backups. Build that behavior, don't add tests for it, and describe in your report how you checked it.
 
