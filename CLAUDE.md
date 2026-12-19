@@ -81,7 +81,7 @@ Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief woul
 | A new general topic used in several places | A new, specifically named file in `lib/` (plain functions) or `hooks/` (React hooks) |
 | Something new shown about a quest | `components/QuestDetail.tsx` (right panel) or `components/QuestIndex.tsx` (left list) |
 | New action on a quest (button) | Handler function in `components/QuestSection.tsx`, passed to the panel as an `on…` prop |
-| Saving / loading / syncing | `hooks/useQuestStorage.ts` (later the sync module, see ARCHITECTURE.md) |
+| Saving / loading / syncing | `hooks/useJournal.ts`, `hooks/journal.ts` (IndexedDB), `hooks/useSync.ts`, `lib/sync.ts` (pure rules) |
 | Look and feel | `app/globals.css` (phone sizes and spacing are in its "Phone layout" section) |
 | Phone-only bars, sheet or quest row | `components/PhoneChrome.tsx`, `components/PhoneQuestRow.tsx` |
 | Server endpoints | `server/` (Hono and SQLite) |

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Android cannot restrict HTTP to an address entered later. The client's
+         serverOrigin check limits plain HTTP to home network hosts. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

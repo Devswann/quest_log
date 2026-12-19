@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Quest } from "@/lib/quests";
+import { addedOrder, type Quest } from "@/lib/quests";
 import { shouldReplace } from "@/lib/sync";
 import { readMigrations } from "./migrations.mjs";
 
@@ -55,21 +55,28 @@ export function sync(db: DatabaseSync, since: number, changes: Quest[]) {
     const initial = Number(counter?.value);
     if (!Number.isSafeInteger(initial) || initial < 0) throw new Error("Invalid revision counter");
     let revision = initial;
-    const lookup = db.prepare("SELECT updated_at FROM quests WHERE id = ?");
+    const lookup = db.prepare("SELECT updated_at, data, revision FROM quests WHERE id = ?");
     const write = db.prepare(`
       INSERT INTO quests (id, data, updated_at, revision) VALUES (?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         data = excluded.data, updated_at = excluded.updated_at, revision = excluded.revision
     `);
+    const ignored: string[] = [];
+    const rejected: Quest[] = [];
     for (const quest of changes) {
       const stored = lookup.get(quest.id);
-      if (stored && !shouldReplace(quest, { updatedAt: String(stored.updated_at) })) continue;
+      if (stored && !shouldReplace(quest, { updatedAt: String(stored.updated_at) })) {
+        ignored.push(quest.id);
+        if (Number(stored.revision) <= since) rejected.push(JSON.parse(String(stored.data)));
+        continue;
+      }
       write.run(quest.id, JSON.stringify(quest), quest.updatedAt, ++revision);
     }
     if (revision !== initial) {
       db.prepare("UPDATE meta SET value = ? WHERE key = 'revision'").run(String(revision));
     }
-    return { revision, quests: readQuests(db, since) };
+    const journalId = String(db.prepare("SELECT value FROM meta WHERE key = 'journal_id'").get()?.value);
+    return { revision, journalId, ignored, quests: [...readQuests(db, since), ...rejected].sort(addedOrder) };
   });
 }
 
@@ -84,6 +91,13 @@ export function backup(path: string) {
     db.prepare("VACUUM INTO ?").run(destination);
   } finally {
     db.close();
+  }
+  // A restored snapshot must be distinguishable even after its counter catches up.
+  const copy = openDatabase(destination);
+  try {
+    copy.exec("UPDATE meta SET value = lower(hex(randomblob(16))) WHERE key = 'journal_id'");
+  } finally {
+    copy.close();
   }
   const copies = readdirSync(directory)
     .filter(name => /^quest-log-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.db$/.test(name))

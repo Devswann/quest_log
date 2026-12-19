@@ -26,6 +26,7 @@ export function QuestDetail({ quest, today, isPhone, headingRef, onToggleComplet
       ? <p className="detail-summary">{[quest.section, status, quest.dueDate && `${isOverdue ? "Was due" : "Due"}: ${shortQuestDate(quest.dueDate, today)}`, `${quest.priority[0].toUpperCase()}${quest.priority.slice(1)} priority`].filter(Boolean).join(" · ")}</p>
       : <div className="ornament" aria-hidden="true">◆</div>}
 
+    {quest.importedAt && <p className="form-help">Imported <time dateTime={quest.importedAt}>{new Date(quest.importedAt).toLocaleDateString("en-US", { dateStyle: "long" })}</time></p>}
     {quest.description && <>
       {!isPhone && <h3>Description</h3>}
       <p className="description">{quest.description}</p>

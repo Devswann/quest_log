@@ -33,7 +33,15 @@ docker compose up -d --build
 curl http://localhost:1337/api/v1/health
 ```
 
-Open `http://<server-ip>:1337/` on the PC, adjusting the port if needed. **Until Phase 3, the UI still saves only in the current browser or app.** Server backups cover data uploaded through the API. Keep exporting browser journals separately.
+### Connect a device
+
+Open `http://<server-ip>:1337/` on the PC using your server's address and port. Choose **Home server** beside the backup buttons. The server address fills in automatically. On Android, open **Options → Home server** and enter the same address. Enter the access token from `.env` on each device and choose **Connect**. Check for **Synced** in the footer or Options. The token stays on that device and never appears in a JSON export.
+
+On Android 17 and later, the app asks to "find, connect to, and determine the relative position of nearby devices" when you connect. That is Android's wording for using your home network; Quest Log only contacts the server address you entered. Allow it: without it, Android blocks the home server and the app can only say **Server unreachable**.
+
+Connecting merges both journals. The newest edit to each quest wins. Changes save on the device first, including while offline. Keep the PC page open when the server is down. Android can launch offline. Use **Sync now** to retry, or **Disconnect** to forget the token and keep the local quests. Only uploaded changes reach server backups.
+
+For development with `pnpm dev -p 3020`, set `QUEST_LOG_CORS_ORIGINS=http://localhost:3020,http://localhost,https://localhost` on the API server and restart it. Enter the API server address manually in development.
 
 To update, run `git pull --ff-only` and then `docker compose up -d --build` from the repository. The database stays in `./data/quest-log.db` across rebuilds.
 
@@ -44,6 +52,8 @@ Run `crontab -e` as a user who can run Docker. Replace the directory below with 
 ```cron
 0 2 * * * cd /home/you/quest_log && docker compose exec -T quest-log node dist/server.mjs backup
 ```
+
+Restoring a backup recovers lost data. It cannot undo newer edits still held by devices. When they reconnect, each device syncs its whole journal again and the newest version of each quest wins.
 
 To restore, pick a file from `data/backups/` and substitute its name below. Stop the server first and save the current database and any SQLite sidecar files together so you can roll back.
 
@@ -74,7 +84,7 @@ pnpm android:open   # open the project in Android Studio
 
 In Android Studio, pick your phone and press Run. To get a file you can copy to the phone instead, use Build › Build App Bundle(s) / APK(s) › Build APK(s).
 
-Until sync arrives (roadmap Phase 3), the app keeps its own journal on the phone, separate from the PC browser, and Export backup is expected not to work inside the app (Android's web view ignores browser downloads; untested until the first APK build).
+Connect through Options as described above. Export backup is expected to need native file sharing on Android (Phase 4). Use the PC browser for JSON downloads.
 
 ## Features
 
@@ -92,7 +102,7 @@ Until sync arrives (roadmap Phase 3), the app keeps its own journal on the phone
 - Archive undo and persistent restore; no permanent deletion action.
 - JSON backup export and validated import, with merge/replacement preview and import undo.
 - Inline date picker, calendar view and form validation.
-- Responsive two-column layout that stacks below 700px.
+- Two-column desktop layout and a dedicated phone layout.
 - Semantic labels, focus indicators, keyboard controls and live status messages.
 - Versioned browser persistence with validated reads and visible storage-failure warnings.
 
@@ -109,13 +119,13 @@ See [the learning walkthrough](docs/WALKTHROUGH.md) for the implementation and a
 
 ## Storage and limitations
 
-Quests are stored under `quest-log:v1` as `{ "version": 1, "quests": [...] }` in localStorage. Only a missing key creates the welcome quest; a saved empty array stays empty. Browser reads happen after mounting, and writes remain disabled until loading succeeds. Invalid data or unsupported versions block writes for the session, preserving the original stored value.
+IndexedDB holds the local journal, pending uploads and connection settings. A new database starts with a welcome quest, which disappears on first sync unless edited. The old localStorage journal is left untouched. Failed reads or writes stop saving and syncing for the session.
 
 The icon picker deliberately uses Unicode emoji rather than World of Warcraft image files. It keeps the project self-contained and avoids redistributing Blizzard-owned artwork. Existing saved quests without an icon are migrated to the crossed-swords default.
 
-Storage belongs to the exact browser profile and origin (including port). Clearing site data removes quests. Private browsing may discard data when the session ends. There is no account, cloud sync, encryption layer or multi-tab conflict resolution. Use one tab when editing. Storage failures leave changes in memory with a warning. Unsaved form drafts are discarded when leaving the editor. The form limits names to 100, descriptions to 5,000 and sections to 50 characters. Import accepts JSON backups up to 5 MB and journals of at most 10,000 quests. Export includes archived and completed quests.
+Storage belongs to the exact browser profile and origin (including port). Clearing site data removes quests. Private browsing may discard data when the session ends. Connected devices sync with the home server. Tabs sharing storage reload after writes. Storage failures leave changes in memory with a warning. Unsaved form drafts are discarded when leaving the editor. The form limits names to 100, descriptions to 5,000 and sections to 50 characters. Import accepts JSON backups up to 5 MB and journals of at most 10,000 quests. Export includes archived and completed quests.
 
-Older data receives defaults: `priority: "normal"`, `isArchived: false`, `recurrence: "none"`, and `nextOccurrenceId: null`. Storage remains version 1. Archive preserves content and status across reloads. Undo archive is a convenience for the latest archive action; Restore works for every archived quest. Undo import holds the previous journal in memory until dismissed, another import or a refresh, and replaces any edits since the import when used.
+Older data receives defaults: `priority: "normal"`, `isArchived: false`, `recurrence: "none"`, and `nextOccurrenceId: null`. The JSON backup format remains version 1. Archive preserves content and status across reloads. Undo archive is a convenience for the latest archive action; Restore works for every archived quest. Merge skips matching IDs. Replace updates matches and archives quests missing from the file. Both mark imported quests. Until dismissed, another import or refresh, Undo restores affected quests and archives additions. It leaves unrelated changes alone.
 
 Date views use the browser's local date: Today is equal, Overdue is earlier, and Upcoming is any later date. Only unfinished, unarchived quests appear in these views. Undated quests remain in Active. Date comparisons update every 30 seconds and on window focus.
 
