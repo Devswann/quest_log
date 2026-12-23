@@ -12,14 +12,19 @@ import UndoNotice from "./UndoNotice";
 import { createQuestId } from "@/lib/ids";
 import { useBackButton } from "@/hooks/useBackButton";
 import { usePhoneLayout } from "@/hooks/usePhoneLayout";
-import { useQuestStorage } from "@/hooks/useQuestStorage";
+import { useJournal } from "@/hooks/useJournal";
+import { useSync } from "@/hooks/useSync";
+import HomeServer from "./HomeServer";
 import { useToday } from "@/hooks/useToday";
-import { completeQuest, filterQuests, INITIAL_FILTERS, Quest, QuestFilters, undoCompletion } from "@/lib/quests";
+import { completeQuest, editTime, MAX_QUESTS, undoImport as revertImport, filterQuests, INITIAL_FILTERS, Quest, QuestFilters, undoCompletion } from "@/lib/quests";
 
-// Owns the single authoritative quest array (via useQuestStorage) plus interface state.
+// Owns the single authoritative quest array (via useJournal) plus interface state.
 // Everything shown in the index and details is derived from that array during render.
 export default function QuestSection() {
-  const { quests, setQuests, status: storage, message: storageMessage } = useQuestStorage();
+  const journal = useJournal();
+  const { quests, save: saveChanges, status: storage, settings } = journal;
+  const sync = useSync(journal);
+  const [serverOpen, setServerOpen] = useState(false);
   const today = useToday();
   const isPhone = usePhoneLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -30,7 +35,7 @@ export default function QuestSection() {
   const [undoArchive, setUndoArchive] = useState<string | null>(null);
   const [undoComplete, setUndoComplete] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [undoImport, setUndoImport] = useState<Quest[] | null>(null);
+  const [undoImport, setUndoImport] = useState<Map<string, Quest | undefined> | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
 
@@ -43,7 +48,8 @@ export default function QuestSection() {
   const phonePanelOpen = isPhone && Boolean(editor || calendarOpen || selected);
 
   const isEditingOpenQuest = editor?.kind === "edit";
-  useBackButton(!isPhone ? 0 : isEditingOpenQuest ? 2 : phonePanelOpen || optionsOpen ? 1 : 0, closeTopScreen);
+  const depth = isEditingOpenQuest ? 2 : phonePanelOpen || optionsOpen ? 1 : 0;
+  useBackButton(isPhone ? depth + Number(serverOpen) : 0, closeTopScreen);
 
   // On a phone, messages and their Undo button float over the list, so they clear themselves.
   useEffect(() => {
@@ -53,6 +59,7 @@ export default function QuestSection() {
   }, [isPhone, announcement, undoArchive, undoComplete]);
 
   function closeTopScreen() {
+    if (serverOpen) { setServerOpen(false); return; }
     if (optionsOpen) { setOptionsOpen(false); return; }
     setEditor(null);
     if (isEditingOpenQuest) return;
@@ -63,8 +70,8 @@ export default function QuestSection() {
   function focusDetails() { requestAnimationFrame(() => detailHeading.current?.focus()); }
   function focusAfterClosing() { if (selected) focusDetails(); else newButton.current?.focus(); }
   function updateQuest(id: string, change: (quest: Quest) => Quest) {
-    const updatedAt = new Date().toISOString();
-    setQuests(current => current.map(quest => quest.id === id ? { ...change(quest), updatedAt } : quest));
+    const quest = quests.find(q => q.id === id);
+    if (quest) saveChanges([{ ...change(quest), updatedAt: editTime(quest.updatedAt, new Date().toISOString()) }]);
   }
 
   function openEditor(next: Editor) { setEditor(next); setCalendarOpen(false); }
@@ -72,13 +79,14 @@ export default function QuestSection() {
 
   function save(fields: QuestFields) {
     const now = new Date().toISOString();
-    const existing = editor?.kind === "edit" ? editor.quest : undefined;
+    const existing = editor?.kind === "edit" ? quests.find(q => q.id === editor.quest.id) ?? editor.quest : undefined;
+    if (!existing && quests.length >= MAX_QUESTS) { setAnnouncement("Journal limit reached (10,000 quests)."); return; }
     // Adding or unchecking an objective reopens a completed quest.
     const remainsComplete = Boolean(existing?.isComplete && fields.objectives.every(item => item.isComplete));
     const quest: Quest = existing
-      ? { ...existing, ...fields, updatedAt: now, isComplete: remainsComplete }
-      : { ...fields, id: createQuestId(), createdAt: now, updatedAt: now, isComplete: false, isArchived: false, nextOccurrenceId: null };
-    setQuests(prev => existing ? prev.map(q => q.id === quest.id ? quest : q) : [...prev, quest]);
+      ? { ...existing, ...fields, updatedAt: editTime(existing.updatedAt, now), isComplete: remainsComplete }
+      : { ...fields, id: createQuestId(), createdAt: now, updatedAt: now, importedAt: null, isComplete: false, isArchived: false, nextOccurrenceId: null };
+    saveChanges([quest]);
     setFilters({ ...INITIAL_FILTERS, view: quest.isArchived ? "archived" : quest.isComplete ? "completed" : "active" });
     setSelectedId(isPhone && !existing ? null : quest.id);
     setEditor(null);
@@ -108,9 +116,11 @@ export default function QuestSection() {
       } else {
         const updated = completeQuest(quests, quest.id, today, new Date().toISOString());
         if (updated === quests) return;
-        setQuests(updated);
+        if (updated.length > MAX_QUESTS) { setAnnouncement("Cannot add the next occurrence. Journal limit reached (10,000 quests)."); return; }
+        const changes = updated.filter((item, index) => item !== quests[index]);
+        saveChanges(changes);
         if (isPhone) { setUndoComplete(quest.id); setUndoArchive(null); }
-        setAnnouncement(updated.length > quests.length ? "Quest completed. A new recurring quest is ready in Active." : "Quest completed. Find it in Completed.");
+        setAnnouncement(changes.length > 1 ? "Quest completed. A new recurring quest is ready in Active." : "Quest completed. Find it in Completed.");
       }
       if (isPhone) { setSelectedId(null); newButton.current?.focus(); } else focusDetails();
     } catch { setAnnouncement("Could not schedule the next occurrence. Choose an earlier date, then try again."); }
@@ -144,8 +154,9 @@ export default function QuestSection() {
   }
 
   function importJournal(imported: Quest[]) {
-    setUndoImport(quests);
-    setQuests(imported);
+    const previous = new Map(quests.map(q => [q.id, q]));
+    setUndoImport(imported.length ? new Map(imported.map(q => [q.id, previous.get(q.id)])) : null);
+    saveChanges(imported);
     setEditor(null);
     setCalendarOpen(false);
     setSelectedId(null);
@@ -157,14 +168,14 @@ export default function QuestSection() {
 
   function undoLastImport() {
     if (!undoImport) return;
-    setQuests(undoImport);
+    saveChanges(revertImport(quests, undoImport, new Date().toISOString()));
     setUndoImport(null);
     setUndoArchive(null);
     setUndoComplete(null);
     setEditor(null);
     setCalendarOpen(false);
     setSelectedId(null);
-    setAnnouncement("Import undone. Previous journal restored.");
+    setAnnouncement("Import undone. Added quests moved to Archive.");
   }
 
   function undoLastArchive() {
@@ -176,7 +187,8 @@ export default function QuestSection() {
 
   function undoLastCompletion() {
     if (!undoComplete) return;
-    setQuests(current => undoCompletion(current, undoComplete, new Date().toISOString()));
+    const updated = undoCompletion(quests, undoComplete, new Date().toISOString());
+    saveChanges(updated.filter((item, index) => item !== quests[index]));
     setUndoComplete(null);
     setAnnouncement("Quest is active again.");
   }
@@ -209,7 +221,7 @@ export default function QuestSection() {
     </>} />;
   }
 
-  const saveStatus = storage === "ready" ? `● Saved ${isPhone ? "on this device" : "in this browser"}` : loading ? "Loading local quests" : "○ Session only — saving unavailable";
+  const backupProps = { quests, loading, blocked: storage === "blocked", onServer: () => setServerOpen(true), onImport: importJournal };
   const undo = undoComplete ? undoLastCompletion : undoArchive ? undoLastArchive : null;
   // A fresh panel for each phone screen, so one doesn't open scrolled to where the last one was.
   const panelKey = !isPhone ? "panel" : calendarOpen ? "calendar" : editor ? "editor" : selected?.id ?? "none";
@@ -232,11 +244,11 @@ export default function QuestSection() {
               <button ref={newButton} className="red-button" disabled={loading} onClick={() => openEditor({ kind: "new" })}>＋ New quest</button>
             </div>
           </div>
-          <QuestBackup quests={quests} loading={loading} onAnnouncement={setAnnouncement} onImport={importJournal} />
+          <QuestBackup {...backupProps} onAnnouncement={setAnnouncement} />
         </>}
 
       {undoImport && <UndoNotice
-        message="Previous journal available until another import or refresh. Undo will replace the current journal, including edits made since import."
+        message="Undo restores only quests changed by this import and archives additions. Later edits to those quests will be replaced. Available until another import or refresh."
         undoLabel="Undo import"
         onUndo={undoLastImport}
         onDismiss={() => setUndoImport(null)}
@@ -247,7 +259,9 @@ export default function QuestSection() {
         onUndo={undoLastArchive}
         onDismiss={() => setUndoArchive(null)}
       />}
-      {storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}
+      {storage === "blocked" && <p className="storage-warning" role="alert">Device storage unavailable. Saving and sync stopped. Changes in this session may be lost on refresh. Check storage permissions and available space.</p>}
+      {isPhone && sync.problem && <p className="storage-warning">{sync.problem}</p>}
+      {sync.notice && <div className="undo-notice"><p role="status">{sync.notice}</p><button onClick={sync.dismiss}>Dismiss</button></div>}
 
       <div className="quest-layout">
         <div className="quest-index-slot" inert={phonePanelOpen}>
@@ -260,21 +274,31 @@ export default function QuestSection() {
       </div>
 
       <footer className="window-footer">
-        <span>{saveStatus}</span>
+        <span>{sync.label}</span>
       </footer>
     </section>
 
     {isPhone && (!phonePanelOpen || calendarOpen) && <PhoneNav calendarOpen={calendarOpen} disabled={loading} newButtonRef={newButton} onQuests={showQuestList} onNew={() => openEditor({ kind: "new" })} onCalendar={openCalendar} />}
     {isPhone && <PhoneSheet open={optionsOpen} label="Options" onClose={() => setOptionsOpen(false)}>
       <QuestFilterFields quests={quests} filters={filters} matchCount={visibleQuests.length} onFilters={changeFilters} />
-      <QuestBackup quests={quests} loading={loading} onAnnouncement={text => { setAnnouncement(text); setOptionsOpen(false); }} onImport={importJournal} />
-      <p className="phone-save-status">{saveStatus}</p>
+      <QuestBackup {...backupProps} onAnnouncement={text => { setAnnouncement(text); setOptionsOpen(false); }} />
+      <p className="visually-hidden" role="status">{sync.announcement}</p>
+      <p className="phone-save-status">{sync.label}</p>
     </PhoneSheet>}
 
+    <PhoneSheet open={serverOpen} label="Home server" onClose={() => setServerOpen(false)}>
+      <p className="visually-hidden" role="status">{sync.announcement}</p>
+      <HomeServer key={settings.address} address={settings.address} status={sync.label} syncing={sync.syncing}
+        rejected={settings.rejected} onConfigure={connection => {
+          if (!settings.rejected && connection?.address === settings.address && connection.token === settings.token) sync.syncNow();
+          else void journal.configure(connection);
+        }} onSync={sync.syncNow} />
+    </PhoneSheet>
+    <p className="visually-hidden" role="status">{sync.announcement}</p>
     <div className={`announcement-bar${announcement ? " has-message" : ""}`}>
       <p role="status" className="announcement">{announcement}</p>
       {isPhone && undo && <button onClick={undo}>Undo</button>}
     </div>
-    <p className="page-note">Your journal stays on this device and browser. Clearing site data clears your quests.</p>
+    <p className="page-note">Quests save on this device first. Connect to your home server to sync across devices. Clearing site data removes unsynced changes.</p>
   </main>;
 }

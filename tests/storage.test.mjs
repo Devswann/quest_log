@@ -16,7 +16,7 @@ function load(file) {
   vm.runInNewContext(output, context);
   return context.exports;
 }
-const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, nextQuestDate, mergeQuests, objectiveProgress, questKind, questKindLabel } = load('src/lib/quests.ts');
+const { decodeQuests, starterQuests, INITIAL_FILTERS, filterQuests, completeQuest, undoCompletion, nextQuestDate, mergeQuests, objectiveProgress, questKind, questKindLabel } = load('src/lib/quests.ts');
 const { isValidDate } = load('src/lib/dates.ts');
 const encode = quests => JSON.stringify({ version: 1, quests });
 test('restores quest content and completion without changing identity', () => {
@@ -130,6 +130,32 @@ test('completion preserves history, resets next objectives and generates only on
   assert.equal(objectiveProgress(quest).complete, 1);
 });
 
+test('undoing a completion puts the quest back and preserves an edited successor', () => {
+  const day = '2026-09-27';
+  const now = day + 'T12:00:00.000Z';
+  const original = { ...starterQuests[0], recurrence: 'daily', dueDate: day, updatedAt: now,
+    objectives: [{ id: 'step', description: 'Finish', isComplete: true }] };
+  const completed = completeQuest([original], original.id, day, now);
+  const undone = undoCompletion(completed, original.id, now);
+  assert.deepEqual({ ...undone[0], updatedAt: now }, original);
+  assert.ok(undone[0].updatedAt > completed[0].updatedAt);
+  assert.equal(undone[1].isArchived, true);
+  const repeated = completeQuest(undone, original.id, '2026-09-28', now);
+  assert.equal(repeated.length, 2);
+  assert.equal(repeated[1].id, completed[1].id);
+  assert.equal(repeated[1].isArchived, false);
+  assert.equal(repeated[1].dueDate, '2026-09-29');
+  assert.equal(repeated[1].objectives[0].isComplete, false);
+  assert.equal(repeated[1].updatedAt, repeated[0].updatedAt);
+  assert.ok(repeated[1].updatedAt > undone[1].updatedAt);
+  assert.ok(repeated[0].updatedAt > undone[0].updatedAt);
+  const again = undoCompletion(repeated, original.id, now);
+  assert.deepEqual({ ...again[0], updatedAt: now }, original);
+  assert.equal(again[1].isArchived, true);
+  const edited = { ...repeated[1], questName: 'Changed', updatedAt: '2026-09-29T12:00:00.000Z' };
+  assert.equal(undoCompletion([repeated[0], edited], original.id, now)[1], edited);
+});
+
 test('unfinished objectives and archived quests cannot generate recurrences', () => {
   const quest = { ...starterQuests[0], recurrence: 'daily', dueDate: '2026-09-27', objectives: [{ id: 'step', description: 'Finish', isComplete: false }] };
   const source = [quest];
@@ -141,10 +167,10 @@ test('unfinished objectives and archived quests cannot generate recurrences', ()
 test('merge keeps matching IDs and imports new quests including archive history', () => {
   const source = [starterQuests[0]];
   const imported = [{ ...source[0], questName: 'Conflict' }, { ...source[0], id: 'new', isArchived: true }];
-  const merged = mergeQuests(source, imported);
-  assert.equal(merged.length, 2);
-  assert.equal(merged[0].questName, source[0].questName);
-  assert.equal(merged[1].isArchived, true);
+  const merged = mergeQuests(source, imported, '2026-09-27T12:00:00.000Z');
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].id, 'new');
+  assert.equal(merged[0].isArchived, true);
 });
 
 test('loads quests saved before difficulty existed, rejects bad difficulty, accepts empty description', () => {

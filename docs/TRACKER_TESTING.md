@@ -1,6 +1,6 @@
 # Test the expanded Quest Log
 
-Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for production. The review preview created during implementation uses http://localhost:3010. Different ports have separate localStorage, so your existing journal on port 3001 does not automatically appear on 3010. Export/import moves journals between them.
+Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for production. Each origin has separate IndexedDB storage. Use separate browser profiles to simulate two devices.
 
 ## A useful testing sequence
 
@@ -9,7 +9,7 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 3. Search for text found only in an objective. Combine it with section, icon and priority filters. Try each sort order and Reset search & filters. Sorting stays grouped by section.
 4. Archive a quest, then use Undo archive. Archive it again, refresh, open Archive and Restore quest. Its objectives, due date, priority and completion status should survive.
 5. Export a backup and inspect the downloaded JSON. Import it back: the preview should report matching IDs, and merge should leave your existing quests intact. Import `tests/fixtures/quest-backup.json` to check older-format migration; it adds one sample Testing quest.
-6. Export before testing replacement. Choose Replace my entire journal in the import preview, confirm it, and check Undo import before refreshing. Undo restores the previous whole journal, including replacing any edits made since import. A bad JSON file should show an error and make no changes.
+6. Export before testing replacement. Choose Replace in the import preview. Confirm missing quests move to Archive and imported quests show an Imported label and date. Add another quest, then undo the import. The extra quest should stay, additions from the file should be archived and earlier content should return. Invalid JSON should leave the journal unchanged.
 7. Create a daily quest with a date and an objective. Complete it: one completed occurrence should remain, and one future quest should appear with its objective unchecked. Reopen and recomplete the old occurrence: no extra successor should be created.
 8. Try weekly and monthly repeats. January 31 advances to February 28 (29 in a leap year); subsequent monthly dates use that clamped day. Completing an overdue quest advances from today's date, producing one future occurrence rather than a backlog. To stop repeating, edit the active occurrence to Does not repeat.
 9. Create quests with each difficulty and one with Daily repeat. In the index, easy is green, medium or not set is yellow, hard is red and the daily is blue, each with a text label. The detail badge shows the same color and label. A quest saved with only a name shows no Description heading. Filter by difficulty, including Not set.
@@ -26,15 +26,24 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 7. Archive a quest from its ⋮ menu, then tap Undo.
 8. Turn the phone sideways. The phone layout should stay.
 
+## Sync on two devices
+
+1. Use a disposable local server and test token. Open its page on the PC and choose Home server. On the phone use Options → Home server. Check the suggested PC address, enter the phone address and connect both devices. Verify both journals merge and the untouched starter disappears.
+2. Leave both pages open. Take the phone offline, edit a quest and check Offline in Options. Reconnect and use Sync now on the PC. Verify the edit appears and both report Synced.
+3. With both devices synced, disconnect the phone from Wi-Fi. Edit one quest there, then edit the same quest later on the PC. Sync the PC before reconnecting the phone. Check that the phone shows the newer PC version and a dismissible notice.
+4. Keep an edit form open while the other device archives that quest. Sync and verify the draft survives. Saving should keep the archived state.
+5. On the phone, switch to another app, edit a quest on the PC, then return to Quest Log. The edit should appear within a few seconds.
+6. Enter a wrong token and check Access token rejected on the phone list. Correct it, stop the server and try Sync now. Check Server unreachable, restart the server and verify recovery. Disconnect and confirm local quests remain.
+
 ## How the implementation works
 
 `quests.ts` owns the data model, migration/validation, date views, search/sort logic and recurrence transition. This allows automated tests to cover the rules without needing a browser.
 
 `QuestIndex.tsx` derives grouped results and progress from the quest array. All related filter choices live in one small filters object. Counts, percentages, date categories and grouped arrays are calculated instead of stored separately.
 
-`QuestSection.tsx` still owns the single authoritative quest array. Archiving changes `isArchived`; restoring clears it. Priority and recurrence are saved fields, while the editor and undo choices remain temporary interface state. Undo archive stores only the most recent quest ID. Undo import needs one temporary previous-array snapshot to recover replacement.
+`useJournal` supplies the journal to `QuestSection.tsx`. Archiving changes `isArchived`; restoring clears it. Priority and recurrence are saved fields, while the editor and undo choices remain temporary interface state. Undo archive stores only the most recent quest ID. Undo import needs only the previous values of affected quests.
 
-`QuestBackup.tsx` validates the selected file before previewing it. Merge preserves current IDs; replacement is an explicit checkbox and confirmation. Export serializes the same versioned structure used by localStorage. No network upload occurs.
+`QuestBackup.tsx` validates the selected file before previewing it. Merge preserves current IDs; replacement is an explicit checkbox and confirmation. Export writes version 1 JSON. Imported changes enter the same outbox as edits.
 
 Recurring completion keeps history and records the successor ID on the completed quest. That stored link prevents duplicates when an old occurrence is reopened. The successor resets its own link and objective checkboxes, so it can continue the series.
 
