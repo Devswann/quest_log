@@ -2,7 +2,7 @@
 
 - **Branch:** `phone-menus` (created by Claude from `master`)
 - **Agent / model:** Codex, `gpt-6.3-astra`, medium reasoning (owner)
-- **Status:** Agreed with owner (December 24, 2026)
+- **Status:** Reviewed (built December 24, 2026)
 
 ## Goal
 
@@ -19,7 +19,7 @@ Don't reopen these. If one turns out to be impossible, stop and report.
 
 **From the owner**
 
-1. **All 8 dropdowns change on the phone:** the view switcher ("Active (1)"); Section, Icon, Priority, Difficulty and Sort by in Options; Priority, Difficulty and Repeat in the quest form.
+1. **All 9 dropdowns change on the phone:** the view switcher ("Active (1)"); Section, Icon, Priority, Difficulty and Sort by in Options; Priority, Difficulty and Repeat in the quest form.
 2. **A panel slides up from the bottom**, in the existing style, with large rows and a check mark beside the current choice. Back closes it.
 3. **The PC keeps its native dropdowns.**
 
@@ -33,7 +33,7 @@ Don't reopen these. If one turns out to be impossible, stop and report.
 ## What to build
 
 1. The shared component in `src/components/`, in a file named for what it is. The menu's open state has to be known by `QuestSection` for decision 6; pick the simplest way to get it there and explain the choice in your report.
-2. Replace the 8 `<select>` elements. Behavior on the PC, including labels, ids and help text links, stays the same.
+2. Replace the 9 `<select>` elements. Behavior on the PC, including labels, ids and help text links, stays the same.
 3. Accessibility on the phone:
    - The button announces both its label and its current value (for example "Priority, High") and that it opens a dialog. Watch out: a `<label>` pointing at a button replaces the button's text as its name, which would hide the value.
    - The panel's title is the field's label. Each row is a real button that exposes whether it is the current choice. The check mark is decorative.

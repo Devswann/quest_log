@@ -1,5 +1,5 @@
 // Runs the Maestro phone UI tests in .maestro/ on an Android emulator, against a
-// throwaway Quest Log server on this PC. Usage: pnpm test:android
+// throwaway Quest Log server on this PC. Usage: pnpm test:android [one test, such as 04-filter-menu.yaml]
 // Build the debug APK first (see README, "Phone UI tests").
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
@@ -61,7 +61,7 @@ try {
   }
 
   // The emulator reaches this PC's 127.0.0.1 at 10.0.2.2.
-  const args = ["--device", device, "test", ".maestro",
+  const args = ["--device", device, "test", join(".maestro", process.argv[2] ?? ""),
     "-e", `SERVER=http://10.0.2.2:${port}`, "-e", `HOST_SERVER=${hostServer}`, "-e", `TOKEN=${token}`];
   const env = { ...process.env, MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_CLI_ANALYTICS_NOTIFICATION_DISABLED: "true",
     MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true" };

@@ -5,6 +5,7 @@ import { PhoneListBar, PhoneMenu, PhoneNav, PhonePanelBar, PhoneSheet } from "./
 import { PhoneCalendar, QuestCalendar } from "./QuestCalendar";
 import QuestIndex from "./QuestIndex";
 import QuestBackup from "./QuestBackup";
+import { DropdownMenu } from "./QuestDropdown";
 import QuestFilterFields from "./QuestFilterFields";
 import QuestForm, { Editor, QuestFields } from "./QuestForm";
 import { EmptyDetail, QuestDetail } from "./QuestDetail";
@@ -34,6 +35,8 @@ export default function QuestSection() {
   const [announcement, setAnnouncement] = useState("");
   const [undoArchive, setUndoArchive] = useState<string | null>(null);
   const [undoComplete, setUndoComplete] = useState<string | null>(null);
+  const [menu, setMenu] = useState<DropdownMenu | null>(null);
+  const currentChoice = useRef<HTMLButtonElement>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [undoImport, setUndoImport] = useState<Map<string, Quest | undefined> | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
@@ -49,7 +52,11 @@ export default function QuestSection() {
 
   const isEditingOpenQuest = editor?.kind === "edit";
   const depth = isEditingOpenQuest ? 2 : phonePanelOpen || optionsOpen ? 1 : 0;
-  useBackButton(isPhone ? depth + Number(serverOpen) : 0, closeTopScreen);
+  useBackButton(isPhone ? depth + Number(serverOpen) + Number(menu !== null) : 0, closeTopScreen);
+
+  useEffect(() => {
+    if (!isPhone) setMenu(null);
+  }, [isPhone]);
 
   // On a phone, messages and their Undo button float over the list, so they clear themselves.
   useEffect(() => {
@@ -59,6 +66,7 @@ export default function QuestSection() {
   }, [isPhone, announcement, undoArchive, undoComplete]);
 
   function closeTopScreen() {
+    if (menu) { setMenu(null); return; }
     if (serverOpen) { setServerOpen(false); return; }
     if (optionsOpen) { setOptionsOpen(false); return; }
     setEditor(null);
@@ -196,7 +204,7 @@ export default function QuestSection() {
   function renderPanel() {
     if (calendarOpen && isPhone) return <PhoneCalendar quests={quests.filter(quest => !quest.isArchived)} today={today} onSelectQuest={selectCalendarQuest} onToggleComplete={toggleComplete} />;
     if (calendarOpen) return <QuestCalendar quests={quests.filter(quest => !quest.isArchived)} onSelectQuest={selectCalendarQuest} onClose={() => { setCalendarOpen(false); focusAfterClosing(); }} />;
-    if (editor) return <QuestForm key={editor.kind === "edit" ? editor.quest.id : "new"} editor={editor} onSave={save} onCancel={() => { setEditor(null); focusAfterClosing(); }} />;
+    if (editor) return <QuestForm key={editor.kind === "edit" ? editor.quest.id : "new"} editor={editor} onOpenMenu={isPhone ? setMenu : undefined} onSave={save} onCancel={() => { setEditor(null); focusAfterClosing(); }} />;
     if (selected) return <QuestDetail
       quest={selected}
       today={today}
@@ -235,7 +243,7 @@ export default function QuestSection() {
       </header>
 
       {isPhone
-        ? <div inert={phonePanelOpen} className="phone-list-bar-slot"><PhoneListBar quests={quests} filters={filters} today={today} matchCount={visibleQuests.length} onFilters={changeFilters} onOpenOptions={() => setOptionsOpen(true)} onClearFilters={() => changeFilters({ ...INITIAL_FILTERS, view: filters.view, sort: filters.sort })} /></div>
+        ? <div inert={phonePanelOpen} className="phone-list-bar-slot"><PhoneListBar onOpenMenu={setMenu} quests={quests} filters={filters} today={today} matchCount={visibleQuests.length} onFilters={changeFilters} onOpenOptions={() => setOptionsOpen(true)} onClearFilters={() => changeFilters({ ...INITIAL_FILTERS, view: filters.view, sort: filters.sort })} /></div>
         : <>
           <div className="toolbar">
             <p><strong>{activeCount}</strong> active <span aria-hidden="true">·</span> <strong>{completedCount}</strong> completed</p>
@@ -280,10 +288,22 @@ export default function QuestSection() {
 
     {isPhone && (!phonePanelOpen || calendarOpen) && <PhoneNav calendarOpen={calendarOpen} disabled={loading} newButtonRef={newButton} onQuests={showQuestList} onNew={() => openEditor({ kind: "new" })} onCalendar={openCalendar} />}
     {isPhone && <PhoneSheet open={optionsOpen} label="Options" onClose={() => setOptionsOpen(false)}>
-      <QuestFilterFields quests={quests} filters={filters} matchCount={visibleQuests.length} onFilters={changeFilters} />
+      <QuestFilterFields onOpenMenu={setMenu} quests={quests} filters={filters} matchCount={visibleQuests.length} onFilters={changeFilters} />
       <QuestBackup {...backupProps} onAnnouncement={text => { setAnnouncement(text); setOptionsOpen(false); }} />
       <p className="visually-hidden" role="status">{sync.announcement}</p>
       <p className="phone-save-status">{sync.label}</p>
+    </PhoneSheet>}
+
+    {isPhone && <PhoneSheet open={menu !== null} label={menu?.label ?? ""} initialFocus={currentChoice} onClose={() => setMenu(null)}>
+      <div className="phone-choices">
+        {menu?.options.map(option => {
+          const current = option.value === menu.value;
+          return <button key={option.value} type="button" ref={current ? currentChoice : undefined}
+            aria-pressed={current} onClick={() => { menu.onChange(option.value); setMenu(null); }}>
+            {option.label}{current && <span aria-hidden="true">✓</span>}
+          </button>;
+        })}
+      </div>
     </PhoneSheet>}
 
     <PhoneSheet open={serverOpen} label="Home server" onClose={() => setServerOpen(false)}>

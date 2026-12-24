@@ -55,7 +55,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D15 | Code is grouped by **where it can run**: `lib/` (anywhere), `hooks/` and `components/` (browser), `app/` (routes); files are named by topic, never a catch-all `shared.ts` | The Phase 2 server imports `lib/` to validate synced data, so lib must never pull in browser-only React code. Topic names keep files findable as the app grows. | Built |
 | D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
 | D17 | The UI is a **static export** (`output: "export"`) | Capacitor bundles the same files the server serves. Rule: no page may need a Next.js server to render, and the API address is configurable (the app is not served from the home server). | Built |
-| D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. | Built |
+| D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. Phone dropdowns open bottom sheets that Back closes first. PC dropdowns stay native. | Built |
 | D19 | **Phone UI tests with Maestro** on an Android 17 emulator sized like the owner's phone, against a throwaway local server | Owner decision, December 2026. The bugs that escaped unit tests and the browser were all where the app meets Android (local network permission, no focus event on reopening, offline detection). A few end-to-end flows cover those joins; most logic stays in fast unit tests. Maestro finds elements by their visible text and accessibility labels and can tap Android's own prompts; Espresso handles a web view less well. Samsung's own software still needs a check on the real phone before each release. | Built |
 
 ## 4. Code map (today)
@@ -86,6 +86,7 @@ The folder a file sits in says where it can run (D15).
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
 | `QuestIndex.tsx` | The grouped quest list; on a PC, also the views and filters above it. |
 | `QuestFilterFields.tsx` | Search, filters and sorting, shared by the PC panel and the phone's Options sheet. |
+| `QuestDropdown.tsx` | Displays the same choices in a native PC select or through a phone menu button. |
 | `PhoneQuestRow.tsx` | One quest in the phone list, with the circle that completes it. |
 | `PhoneChrome.tsx` | The phone layout's bars, menu and Options sheet. |
 | `QuestDetail.tsx` | Quest details and actions; empty state. Right panel on a PC, full screen on a phone. |

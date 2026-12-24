@@ -25,6 +25,7 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 6. Add a quest. The keyboard shouldn't hide the box you're typing in.
 7. Archive a quest from its ⋮ menu, then tap Undo.
 8. Turn the phone sideways. The phone layout should stay.
+9. Open Priority in Options. The bottom sheet should focus and check the current choice. Press Back to return to Options, then reopen Priority and choose High. Tap Done and check that only high-priority quests show. In a half-filled new quest, open Repeat and press Back. The draft should stay intact.
 
 ## Sync on two devices
 

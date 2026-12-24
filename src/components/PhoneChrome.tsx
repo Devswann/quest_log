@@ -1,20 +1,24 @@
-import { MouseEvent, ReactNode, Ref, useEffect, useRef } from "react";
+import { MouseEvent, ReactNode, Ref, RefObject, useEffect, useRef } from "react";
+import QuestDropdown, { OpenMenu } from "./QuestDropdown";
 import { QUEST_VIEWS } from "./QuestIndex";
 import { isFiltering, matchesView, Quest, QuestFilters, QuestView } from "@/lib/quests";
 
 // The bars and sheets around the content in the phone layout. They only display state held by QuestSection.
 
 // Top of the quest list: choose a view, or open the options sheet.
-export function PhoneListBar({ quests, filters, today, matchCount, onFilters, onOpenOptions, onClearFilters }: {
+export function PhoneListBar({ quests, filters, today, matchCount, onFilters, onOpenMenu, onOpenOptions, onClearFilters }: {
   quests: Quest[]; filters: QuestFilters; today: string; matchCount: number;
-  onFilters: (filters: QuestFilters) => void; onOpenOptions: () => void; onClearFilters: () => void;
+  onFilters: (filters: QuestFilters) => void; onOpenMenu: OpenMenu; onOpenOptions: () => void; onClearFilters: () => void;
 }) {
   const filtering = isFiltering(filters);
   return <div className="phone-list-bar">
     <div className="phone-bar">
-      <select className="phone-view" aria-label="Quest view" value={filters.view} onChange={event => onFilters({ ...filters, view: event.target.value as QuestView })}>
-        {QUEST_VIEWS.map(view => <option key={view.value} value={view.value}>{view.label} ({quests.filter(quest => matchesView(quest, view.value, today)).length})</option>)}
-      </select>
+      <QuestDropdown label="Quest view" value={filters.view} onOpenMenu={onOpenMenu}
+        onChange={view => onFilters({ ...filters, view: view as QuestView })}
+        options={QUEST_VIEWS.map(view => ({
+          value: view.value,
+          label: `${view.label} (${quests.filter(quest => matchesView(quest, view.value, today)).length})`,
+        }))} />
       <button className="phone-icon-button" aria-label={filtering ? "Options (filters are on)" : "Options"} aria-haspopup="dialog" onClick={onOpenOptions}><OptionsIcon />{filtering && <span className="phone-marker" aria-hidden="true" />}</button>
     </div>
     {filtering && <p className="phone-filter-note"><span>Filters on · {matchCount} match{matchCount === 1 ? "" : "es"}</span><button onClick={onClearFilters}>Clear</button></p>}
@@ -51,12 +55,18 @@ export function PhoneNav({ calendarOpen, disabled, newButtonRef, onQuests, onNew
 }
 
 // Slides up from the bottom. A native modal dialog keeps focus inside and the page behind it inactive.
-export function PhoneSheet({ open, label, onClose, children }: { open: boolean; label: string; onClose: () => void; children: ReactNode }) {
+export function PhoneSheet({ open, label, onClose, children, initialFocus }: {
+  open: boolean; label: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLButtonElement | null>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (open && !dialog.current?.open) dialog.current?.showModal();
+    if (open && !dialog.current?.open) {
+      dialog.current?.showModal();
+      initialFocus?.current?.focus({ preventScroll: true });
+      initialFocus?.current?.scrollIntoView({ block: "nearest" });
+    }
     if (!open && dialog.current?.open) dialog.current.close();
-  }, [open]);
+  }, [open, initialFocus]);
   function closeFromBackdrop(event: MouseEvent) { if (event.target === dialog.current) onClose(); }
   return <dialog ref={dialog} className="phone-sheet" aria-label={label} onClose={onClose} onClick={closeFromBackdrop}>
     <div className="phone-sheet-content">

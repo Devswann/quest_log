@@ -1,0 +1,24 @@
+# Test 4: filtering with the app's own menu.
+# Protects the menus that replace Android's picker, and that Back closes only the menu.
+appId: com.devswann.questlog
+name: Filter with the menu
+---
+- runScript:
+    file: scripts/seed-priority-quests.js
+- launchApp:
+    clearState: true
+- runFlow: common/connect.yaml
+- assertVisible: "Complete High priority quest"
+- assertVisible: "Complete Low priority quest"
+- tapOn: "Options"
+- tapOn: "Priority, All priorities"
+- tapOn: "High"
+- tapOn: "Priority, High"
+- assertVisible: "All priorities"
+- back
+- assertNotVisible: "All priorities"
+# Options is still open, with the choice kept.
+- assertVisible: "Priority, High"
+- tapOn: "Done"
+- assertVisible: "Complete High priority quest"
+- assertNotVisible: "Complete Low priority quest"
