@@ -105,12 +105,40 @@ test('search, section, icon and priority combine; sorting does not mutate source
 });
 
 test('recurrence clamps month ends, handles leap years and advances late completions', () => {
-  assert.equal(nextQuestDate('2026-01-31', 'monthly', '2026-01-31'), '2026-02-28');
-  assert.equal(nextQuestDate('2028-01-31', 'monthly', '2028-01-31'), '2028-02-29');
-  assert.equal(nextQuestDate('2026-12-31', 'daily', '2026-12-31'), '2027-01-01');
-  assert.equal(nextQuestDate('2026-09-01', 'weekly', '2026-09-27'), '2026-10-04');
-  assert.equal(nextQuestDate('2026-10-10', 'daily', '2026-09-27'), '2026-10-11');
+  assert.equal(nextQuestDate({ ...starterQuests[0], dueDate: '2026-01-31', recurrence: 'monthly' }, '2026-01-31'), '2026-02-28');
+  assert.equal(nextQuestDate({ ...starterQuests[0], dueDate: '2028-01-31', recurrence: 'monthly' }, '2028-01-31'), '2028-02-29');
+  assert.equal(nextQuestDate({ ...starterQuests[0], dueDate: '2026-12-31', recurrence: 'daily' }, '2026-12-31'), '2027-01-01');
+  assert.equal(nextQuestDate({ ...starterQuests[0], dueDate: '2026-09-01', recurrence: 'weekly' }, '2026-09-27'), '2026-10-04');
+  assert.equal(nextQuestDate({ ...starterQuests[0], dueDate: '2026-10-10', recurrence: 'daily' }, '2026-09-27'), '2026-10-11');
   assert.equal(isValidDate('2026-02-30'), false);
+});
+
+test('chosen weekdays advance from Monday to Wednesday and wrap from Friday to Monday', () => {
+  const quest = { ...starterQuests[0], recurrence: 'weekdays', repeatDays: [1, 3, 5], dueDate: '2026-12-21' };
+  const saved = decodeQuests(encode([quest]));
+  assert.equal(completeQuest(saved, quest.id, '2026-12-21', '2026-12-21T12:00:00.000Z')[1].dueDate, '2026-12-23');
+  assert.equal(completeQuest(saved, quest.id, '2026-12-25', '2026-12-25T12:00:00.000Z')[1].dueDate, '2026-12-28');
+});
+
+test('every three days counts from completion when late, even across New Year', () => {
+  const quest = { ...starterQuests[0], recurrence: 'interval', repeatEvery: 3, dueDate: '2026-12-24' };
+  const saved = decodeQuests(encode([quest]));
+  assert.equal(completeQuest(saved, quest.id, '2026-12-24', '2026-12-24T12:00:00.000Z')[1].dueDate, '2026-12-27');
+  assert.equal(completeQuest(saved, quest.id, '2026-12-30', '2026-12-30T12:00:00.000Z')[1].dueDate, '2027-01-02');
+});
+
+test('rejects empty weekdays and intervals outside 2 to 7 while preserving older repeats', () => {
+  const base = { ...starterQuests[0], dueDate: '2026-12-24' };
+  assert.throws(() => decodeQuests(encode([{ ...base, recurrence: 'weekdays', repeatDays: [] }])));
+  for (const repeatEvery of [1, 8]) {
+    assert.throws(() => decodeQuests(encode([{ ...base, recurrence: 'interval', repeatEvery }])));
+  }
+  for (const recurrence of ['daily', 'weekly', 'monthly']) {
+    const legacy = { ...base, recurrence };
+    delete legacy.repeatDays;
+    delete legacy.repeatEvery;
+    assert.equal(JSON.stringify(decodeQuests(encode([legacy]))[0]), JSON.stringify({ ...base, recurrence }));
+  }
 });
 
 test('completion preserves history, resets next objectives and generates only once', () => {

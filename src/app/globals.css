@@ -58,6 +58,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 .quiet-button { margin-left: auto; background: transparent; box-shadow: none; color: #612c20; border-color: transparent; text-decoration: underline; }
 .quest-form label { display: block; margin: 20px 0 7px; font-weight: bold; }
 .quest-form label span { font-weight: normal; font-size: .8rem; }
+.actions #form-error { flex: 1 0 100%; }
+.repeat-days { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 10px; }
+.repeat-days button { flex: 1 0 44px; padding: 0; }
+.repeat-days button[aria-pressed=true] { background: var(--gold-light); color: var(--ink); font-weight: bold; text-decoration: underline 3px; text-underline-offset: 4px; }
 input,textarea { display: block; width: 100%; min-height: 44px; padding: 11px 12px; color: #302318; background: #fff5d8a3; border: 1px solid #8b673c; border-radius: 3px; }
 input::placeholder,textarea::placeholder { color: #6e5a43; }
 textarea { resize: vertical; }
@@ -127,7 +131,7 @@ select { font: inherit; min-height: 44px; width: 100%; padding: 8px; border: 1px
 .reset-filters { width: 100%; font-size: .8rem; margin-top: 12px; }
 .result-count { color: #d2b890; font: .75rem/1.6 system-ui, sans-serif; margin-top: 8px; }
 .quest-row-content { display: block; flex: 1; min-width: 0; }
-.quest-row-meta { display: block; font: .65rem/1.7 system-ui, sans-serif; color: #e3c898; text-transform: capitalize; margin-top: 4px; }
+.quest-row-meta { display: block; font: .65rem/1.7 system-ui, sans-serif; color: #e3c898; margin-top: 4px; }
 .row-progress { display: block; margin-top: 6px; font: .65rem/1.5 system-ui, sans-serif; color: #e3c898; }
 progress { display: block; width: 100%; height: 6px; margin-top: 4px; accent-color: #e7b63f; border: 0; border-radius: 3px; background: #2b1c0e; }
 progress::-webkit-progress-bar { background: #2b1c0e; border-radius: 3px; }
@@ -257,7 +261,7 @@ progress::-moz-progress-bar { background: #e7b63f; border-radius: 3px; }
   .icon-choice { width: auto; height: 44px; font-size: 1.2rem; }
   .objective-editor-list .quiet-button { min-height: 44px; }
   .quest-form > .form-help:last-of-type { margin-bottom: 16px; }
-  #form-error { margin-bottom: 12px; color: #74210e; font-weight: bold; }
+  .actions #form-error { margin: 0; color: #74210e; font-weight: bold; }
   .calendar-weekday { font-size: 12px; text-transform: none; }
   .calendar-header button, .calendar-grid button { min-height: 44px; }
 

@@ -57,6 +57,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D17 | The UI is a **static export** (`output: "export"`) | Capacitor bundles the same files the server serves. Rule: no page may need a Next.js server to render, and the API address is configurable (the app is not served from the home server). | Built |
 | D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. Phone dropdowns open bottom sheets that Back closes first. PC dropdowns stay native. | Built |
 | D19 | **Phone UI tests with Maestro** on an Android 17 emulator sized like the owner's phone, against a throwaway local server | Owner decision, December 2026. The bugs that escaped unit tests and the browser were all where the app meets Android (local network permission, no focus event on reopening, offline detection). A few end-to-end flows cover those joins; most logic stays in fast unit tests. Maestro finds elements by their visible text and accessibility labels and can tap Android's own prompts; Espresso handles a web view less well. Samsung's own software still needs a check on the real phone before each release. | Built |
+| D20 | **Keep API v1 for new repeat patterns** (owner-approved exception to D10). Update the server and both clients together. | Distinct recurrence values prevent older apps from scheduling incorrect dates. An older app rejects the entire reply containing an unknown pattern, saves none of it, keeps local edits queued and retries with "Server unreachable" until updated. Sync then resumes. | Built |
 
 ## 4. Code map (today)
 
@@ -115,7 +116,9 @@ IndexedDB feeds `useJournal`. The list and details derive from its quests. Actio
 | `priority` | low \| normal \| high | What to do first. |
 | `difficulty` | easy \| medium \| hard \| null | Drives the color of one-off quests. Optional; old data → null. |
 | `isArchived` | boolean | |
-| `recurrence` | none \| daily \| weekly \| monthly | **Planned (Phase 5):** also "every N days" and "on chosen weekdays" (e.g. Mon/Wed/Fri). Shape to be agreed then. |
+| `recurrence` | none \| daily \| weekly \| monthly \| weekdays \| interval | All repeats require a due date. |
+| `repeatDays` | number[] \| null | For weekdays, 1 to 7 unique integers in ascending order from 0 (Sunday) to 6 (Saturday). Otherwise null, including old data. |
+| `repeatEvery` | number \| null | For interval, a whole number from 2 to 7 days. Otherwise null, including old data. |
 | `nextOccurrenceId` | string \| null | Successor of a completed repeating quest. |
 | `createdAt` | ISO timestamp | UTC with milliseconds. Old data → `1970-01-01T00:00:00.000Z` (unknown). |
 | `updatedAt` | ISO timestamp | Set on every change and used by sync (last write wins, D5). Old data → `1970-01-01T00:00:00.000Z`, so any real edit beats it. |
@@ -126,6 +129,8 @@ Validation and defaults live in `decodeQuests`. The server uses the same functio
 ### Recurrence (Built)
 
 Completing a repeating quest keeps it as history and creates one new occurrence: same fields, unchecked objectives, next date from the later of its due date or today. Monthly dates clamp to month end. No backlog is created for missed days.
+
+The first due date can fall on any weekday. For chosen days, take the first selected weekday strictly after the later of the due date and today. For intervals, add the selected number of days to that same starting date. Both calculations use UTC calendar dates.
 
 ### Implementation notes (Built)
 
@@ -261,7 +266,7 @@ Tests for each phase are proposed and agreed with the owner before they're writt
 - App icon and splash screen in the quest-log style; backup export via Share.
 
 **Phase 5 — Habits**
-- Repeat patterns: every N days (2, 3, …) and chosen weekdays (Mon/Wed/Fri).
+- **Built:** Repeat every 2 to 7 days or on chosen weekdays (Mon/Wed/Fri).
 - Streaks: consecutive on-time completions per habit; a missed occurrence resets it. All occurrences of one habit share the ID prefix from D6, so no extra field is needed.
 - Reminders and notifications (later).
 
