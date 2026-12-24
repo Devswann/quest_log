@@ -18,10 +18,11 @@ The package manager is **pnpm** (version pinned in `package.json`). Never use np
 | Android: rebuild UI and copy into the app | `pnpm android:sync` |
 | Android: open the project in Android Studio | `pnpm android:open` |
 | Unit tests | `pnpm test` |
+| Phone UI tests (Maestro, emulator only; build the debug APK first, see README) | `pnpm test:android` |
 | Type check | `pnpm typecheck` |
 | Lint | `pnpm lint` |
 
-Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and, for UI or framework changes, `pnpm build`. Check UI changes in the browser preview (`.claude/launch.json`, port 3020, which has its own separate browser storage).
+Before calling a change done, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and, for UI or framework changes, `pnpm build`. For changes to the Android app, its network use or its open/close behavior, also run `pnpm test:android` on the emulator. Check UI changes in the browser preview (`.claude/launch.json`, port 3020, which has its own separate browser storage).
 
 ## How we work
 

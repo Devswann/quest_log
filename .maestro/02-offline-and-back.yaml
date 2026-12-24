@@ -1,0 +1,38 @@
+# Test 2: changes made offline survive closing the app and sync once the connection returns.
+# Protects the outbox and offline detection (the app once said "Server unreachable"
+# instead of "Offline" and missed the reconnection).
+appId: com.devswann.questlog
+name: Offline and back
+# Turn the connection back on even if a step fails, so later tests can connect.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- launchApp:
+    clearState: true
+- runFlow: common/connect.yaml
+- setAirplaneMode: enabled
+- tapOn: "New quest"
+- tapOn: "Quest name.*"
+- inputText: "Offline test quest"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Accept quest"
+- tapOn: "Accept quest"
+- assertVisible: "Complete Offline test quest"
+# Close and reopen while still offline.
+- stopApp
+- launchApp
+- tapOn: "Complete Offline test quest"
+- assertNotVisible: "Complete Offline test quest"
+- stopApp
+- launchApp
+- tapOn: "Options"
+- tapOn: "Home server"
+- assertVisible: "Offline"
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: "Synced"
+    timeout: 45000
+# The server must have the quest, completed.
+- runScript:
+    file: scripts/check-offline-quest.js
