@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import QuestDropdown, { OpenMenu } from "./QuestDropdown";
 import { QuestDatePicker } from "./QuestCalendar";
 import { createQuestId } from "@/lib/ids";
 import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "@/lib/quests";
@@ -8,7 +9,7 @@ import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Ques
 export type Editor = { kind: "new" } | { kind: "edit"; quest: Quest };
 export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "difficulty" | "recurrence">;
 
-export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor; onSave: (fields: QuestFields) => void; onCancel: () => void }) {
+export default function QuestForm({ editor, onSave, onCancel, onOpenMenu }: { editor: Editor; onOpenMenu?: OpenMenu; onSave: (fields: QuestFields) => void; onCancel: () => void }) {
   const quest = editor.kind === "edit" ? editor.quest : undefined;
   const [error, setError] = useState("");
   const [objectives, setObjectives] = useState<Objective[]>(quest?.objectives ?? []);
@@ -67,17 +68,14 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
     <input id="quest-section" name="section" maxLength={50} defaultValue={quest?.section} placeholder="Personal" />
 
     <label htmlFor="quest-priority">Priority</label>
-    <select id="quest-priority" value={priority} onChange={event => setPriority(event.target.value as Priority)}>
-      <option value="low">Low</option>
-      <option value="normal">Normal</option>
-      <option value="high">High</option>
-    </select>
+    <QuestDropdown id="quest-priority" label="Priority" value={priority} onOpenMenu={onOpenMenu}
+      onChange={value => setPriority(value as Priority)}
+      options={[{ value: "low", label: "Low" }, { value: "normal", label: "Normal" }, { value: "high", label: "High" }]} />
 
     <label htmlFor="quest-difficulty">Difficulty <span>(optional)</span></label>
-    <select id="quest-difficulty" value={difficulty ?? ""} aria-describedby="difficulty-help" onChange={event => setDifficulty((event.target.value || null) as Difficulty | null)}>
-      <option value="">Not set</option>
-      {DIFFICULTIES.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    <QuestDropdown id="quest-difficulty" label="Difficulty" value={difficulty ?? ""} describedBy="difficulty-help"
+      onOpenMenu={onOpenMenu} onChange={value => setDifficulty((value || null) as Difficulty | null)}
+      options={[{ value: "", label: "Not set" }, ...DIFFICULTIES]} />
     <p id="difficulty-help" className="form-help">{isRepeating
       ? "Repeating quests always show blue; difficulty still appears as a label."
       : "Sets the quest color: easy is green, medium or not set is yellow, hard is red."}</p>
@@ -120,12 +118,12 @@ export default function QuestForm({ editor, onSave, onCancel }: { editor: Editor
     </fieldset>
 
     <label htmlFor="quest-recurrence">Repeat</label>
-    <select id="quest-recurrence" value={recurrence} onChange={event => setRecurrence(event.target.value as Recurrence)}>
-      <option value="none">Does not repeat</option>
-      <option value="daily">Daily</option>
-      <option value="weekly">Weekly</option>
-      <option value="monthly">Monthly</option>
-    </select>
+    <QuestDropdown id="quest-recurrence" label="Repeat" value={recurrence} onOpenMenu={onOpenMenu}
+      onChange={value => setRecurrence(value as Recurrence)}
+      options={[
+        { value: "none", label: "Does not repeat" }, { value: "daily", label: "Daily" },
+        { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" },
+      ]} />
     <p className="form-help">Repeating quests require a date. Completing one keeps its history and creates one future quest with fresh objectives. Missed dates do not create a backlog.</p>
 
     {error && <p id="form-error" role="alert">{error}</p>}
