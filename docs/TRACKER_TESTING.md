@@ -14,6 +14,8 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 8. Try weekly and monthly repeats. January 31 advances to February 28 (29 in a leap year); subsequent monthly dates use that clamped day. Completing an overdue quest advances from today's date, producing one future occurrence rather than a backlog. To stop repeating, edit the active occurrence to Does not repeat.
 9. Create quests with each difficulty and one with Daily repeat. In the index, easy is green, medium or not set is yellow, hard is red and the daily is blue, each with a text label. The detail badge shows the same color and label. A quest saved with only a name shows no Description heading. Filter by difficulty, including Not set.
 10. Reload and verify content, archive status, priority, recurrence and objective progress. Filters intentionally reset after refresh. Try keyboard-only navigation, narrow mobile width and large text zoom.
+11. Set a future Friday due date and select On chosen days. Friday should be selected. Clear it and try saving with no days, then select Monday, Wednesday and Friday. Save and complete the quest. The next date should be Monday.
+12. Choose Every few days. Check that the choices run from 2 (the default) through 7. Pick 3 and set a future date. Save, reopen and complete the quest. The next date should be three days after the due date.
 
 ## On a phone
 
@@ -26,6 +28,7 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 7. Archive a quest from its ⋮ menu, then tap Undo.
 8. Turn the phone sideways. The phone layout should stay.
 9. Open Priority in Options. The bottom sheet should focus and check the current choice. Press Back to return to Options, then reopen Priority and choose High. Tap Done and check that only high-priority quests show. In a half-filled new quest, open Repeat and press Back. The draft should stay intact.
+10. At 360px wide, check that all seven weekday buttons fit in one row and that selected days are underlined. Switch to Every few days and choose Every 3 days from the bottom sheet. Save and check the repeat label in the list and details.
 
 ## Sync on two devices
 
