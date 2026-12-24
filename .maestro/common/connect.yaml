@@ -1,0 +1,22 @@
+# Connects the app to the test server and returns to the quest list.
+# Used by every test; each test starts from a cleared app.
+appId: com.devswann.questlog
+---
+- tapOn: "Options"
+- tapOn: "Home server"
+- tapOn: "Server address"
+- eraseText
+- inputText: ${SERVER}
+- tapOn: "Access token"
+- inputText: ${TOKEN}
+- hideKeyboard
+- tapOn: "Connect"
+# Android 17 asks for local network access the first time.
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible: "Synced"
+    timeout: 20000
+- back
+- back

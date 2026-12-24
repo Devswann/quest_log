@@ -56,6 +56,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D16 | **US English** spelling in code, UI text and docs | Owner preference; one dictionary keeps search and naming consistent. | Built |
 | D17 | The UI is a **static export** (`output: "export"`) | Capacitor bundles the same files the server serves. Rule: no page may need a Next.js server to render, and the API address is configurable (the app is not served from the home server). | Built |
 | D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. | Built |
+| D19 | **Phone UI tests with Maestro** on an Android 17 emulator sized like the owner's phone, against a throwaway local server | Owner decision, December 2026. The bugs that escaped unit tests and the browser were all where the app meets Android (local network permission, no focus event on reopening, offline detection). A few end-to-end flows cover those joins; most logic stays in fast unit tests. Maestro finds elements by their visible text and accessibility labels and can tap Android's own prompts; Espresso handles a web view less well. Samsung's own software still needs a check on the real phone before each release. | Built |
 
 ## 4. Code map (today)
 
@@ -79,6 +80,7 @@ The folder a file sits in says where it can run (D15).
 | `usePhoneLayout.ts` | Whether the phone layout is in use. |
 | `useBackButton.ts` | Makes Back close the screen on top before leaving the app. |
 | **`server/`** | Home server: static files + `/api/v1` (Phase 2, D3). |
+| **`.maestro/`** | Phone UI tests (D19): one flow per file, shared steps in `common/`, server checks in `scripts/`. Run by `scripts/android-ui-tests.mjs`. |
 | **`android/`** | Generated Android project (Capacitor). Change settings in `capacitor.config.ts`; edit files here only for native features. |
 | **`src/components/`** | UI, browser only. |
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |

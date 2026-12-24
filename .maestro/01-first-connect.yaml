@@ -1,0 +1,12 @@
+# Test 1: a fresh install connects to the home server.
+# Protects against Android blocking the home network (the local network permission
+# was missed once and only showed up on Android 17).
+appId: com.devswann.questlog
+name: First connect
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Complete Your adventure begins"
+- runFlow: common/connect.yaml
+# Connecting removes the untouched starter quest.
+- assertNotVisible: "Complete Your adventure begins"

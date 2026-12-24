@@ -1,0 +1,18 @@
+# Test 3: returning to the app syncs right away.
+# Protects the reopen trigger (Android's web view fires no focus event on return,
+# so the app once waited for its 2-minute timer).
+appId: com.devswann.questlog
+name: Reopening syncs
+---
+- launchApp:
+    clearState: true
+- runFlow: common/connect.yaml
+- pressKey: Home
+# Another device's change reaches the server while the app is in the background.
+- runScript:
+    file: scripts/seed-server-quest.js
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Complete Quest from another device"
+    timeout: 15000

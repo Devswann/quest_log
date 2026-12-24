@@ -11,6 +11,7 @@ if (process.argv[2] === "backup") {
   const app = createApp(openDatabase(), token);
   app.all("/api/*", c => c.notFound());
   app.use("*", serveStatic({ root: "./out" }));
-  serve({ fetch: app.fetch, hostname: "0.0.0.0", port: Number(process.env.PORT || 1337) },
+  // QUEST_LOG_HOST=127.0.0.1 keeps a local test server off the network (the phone UI tests use it).
+  serve({ fetch: app.fetch, hostname: process.env.QUEST_LOG_HOST || "0.0.0.0", port: Number(process.env.PORT || 1337) },
     info => console.log("Quest Log listening on port", info.port));
 }

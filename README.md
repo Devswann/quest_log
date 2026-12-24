@@ -86,6 +86,18 @@ In Android Studio, pick your phone and press Run. To get a file you can copy to 
 
 Connect through Options as described above. Export backup is expected to need native file sharing on Android (Phase 4). Use the PC browser for JSON downloads.
 
+### Phone UI tests
+
+Three [Maestro](https://maestro.dev/) tests in `.maestro/` drive the real Android app on an emulator, against a throwaway server on this PC. Your home server and its quests are never touched. They cover the places where the app meets Android: first connect with the local network permission, offline changes that survive a restart and sync later, and syncing when you return to the app.
+
+One-time setup on the PC:
+1. Install Maestro: download `maestro.zip` from the [latest release](https://github.com/mobile-dev-inc/maestro/releases/latest) and unzip its `maestro` folder to `%USERPROFILE%\.maestro` (so `%USERPROFILE%\.maestro\bin\maestro.bat` exists). It runs on the Java that ships with Android Studio.
+2. In Android Studio's Device Manager, create a phone with the **Android 17 (API 37)** Google Play image and a 1080 × 2316 screen at 450 dpi, the size of a Galaxy S23 Ultra at its default resolution.
+
+Each run: start that emulator, run `pnpm android:sync`, build the debug APK (in Android Studio, Build › Build App Bundle(s) / APK(s) › Build APK(s)), then run `pnpm test:android`. The tests take about 2 minutes.
+
+The script only runs on an emulator: every test clears the app's data, which would erase a real phone's quests. It turns off Maestro's usage analytics. When a test fails, Maestro saves screenshots and logs in `%USERPROFILE%\.maestro\tests\`.
+
 ## Features
 
 - Create, select, edit, complete, reopen, archive and restore quests on one route.
@@ -114,6 +126,8 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+For changes that touch the Android app, its network use or what happens when it opens and closes, also run `pnpm test:android` (see [Phone UI tests](#phone-ui-tests)).
 
 See [the learning walkthrough](docs/WALKTHROUGH.md) for the implementation and a hands-on acceptance checklist.
 
