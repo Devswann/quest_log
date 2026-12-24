@@ -56,6 +56,7 @@ Small tasks (one or two files, a quick fix, docs) stay with Claude: a brief woul
 1. **One source of truth.** Store what the user changes; calculate everything else (counts, filtered lists, colors, progress) during render. No duplicate state that can drift.
 2. **Additive data changes need no version bump.** A new optional field gets a default when old data is read (see `decodeQuests` in `src/lib/quests.ts`) and is added to the API and database as-is. Bump a version only for a breaking change:
    - API: routes live under `/api/v1/…`. Create `/api/v2/…` only when existing clients would break (renamed or removed fields, changed meaning, changed sync rules). Keep v1 working until every device is updated.
+   - See ARCHITECTURE.md D20 for the agreed exception that keeps new repeat patterns on API v1.
    - Local storage: `{ version: 1, quests }`. Same rule.
    - Database: every schema change is a numbered migration file, additive or not.
 3. **Validate everything from outside.** Browser storage, imported files, API requests and API responses are untrusted input; decode and check them before use.

@@ -2,7 +2,7 @@
 
 - **Branch:** `repeat-patterns` (created by Claude from `phone-menus`)
 - **Agent / model:** Codex, `gpt-6.3-astra`, medium reasoning (owner)
-- **Status:** Agreed with owner (December 24, 2026)
+- **Status:** Reviewed (built December 24, 2026)
 
 ## Goal
 

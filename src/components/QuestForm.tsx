@@ -4,10 +4,10 @@ import { FormEvent, useState } from "react";
 import QuestDropdown, { OpenMenu } from "./QuestDropdown";
 import { QuestDatePicker } from "./QuestCalendar";
 import { createQuestId } from "@/lib/ids";
-import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence } from "@/lib/quests";
+import { DEFAULT_QUEST_ICON, Difficulty, DIFFICULTIES, Objective, Priority, Quest, QuestIcon, QUEST_ICONS, Recurrence, RECURRENCE_LABELS, WEEKDAYS } from "@/lib/quests";
 
 export type Editor = { kind: "new" } | { kind: "edit"; quest: Quest };
-export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "difficulty" | "recurrence">;
+export type QuestFields = Pick<Quest, "questName" | "description" | "section" | "icon" | "objectives" | "dueDate" | "priority" | "difficulty" | "recurrence" | "repeatDays" | "repeatEvery">;
 
 export default function QuestForm({ editor, onSave, onCancel, onOpenMenu }: { editor: Editor; onOpenMenu?: OpenMenu; onSave: (fields: QuestFields) => void; onCancel: () => void }) {
   const quest = editor.kind === "edit" ? editor.quest : undefined;
@@ -19,6 +19,21 @@ export default function QuestForm({ editor, onSave, onCancel, onOpenMenu }: { ed
   const [priority, setPriority] = useState<Priority>(quest?.priority ?? "normal");
   const [difficulty, setDifficulty] = useState<Difficulty | null>(quest?.difficulty ?? null);
   const [recurrence, setRecurrence] = useState<Recurrence>(quest?.recurrence ?? "none");
+  const [repeatDays, setRepeatDays] = useState<number[] | null>(quest?.repeatDays ?? null);
+  const [repeatEvery, setRepeatEvery] = useState(quest?.repeatEvery ?? 2);
+
+  function changeRecurrence(value: string) {
+    setRecurrence(value as Recurrence);
+    if (value === "weekdays" && !repeatDays?.length) {
+      setRepeatDays(dueDate ? [new Date(`${dueDate}T00:00:00Z`).getUTCDay()] : []);
+    }
+  }
+
+  function toggleDay(day: number) {
+    setRepeatDays(days => days?.includes(day)
+      ? days.filter(item => item !== day)
+      : [...(days ?? []), day].sort((a, b) => a - b));
+  }
 
   function addObjective() {
     const description = objectiveDescription.trim();
@@ -43,12 +58,16 @@ export default function QuestForm({ editor, onSave, onCancel, onOpenMenu }: { ed
     const section = String(data.get("section") ?? "").trim() || "Personal";
     if (!questName) { setError("Enter a quest name. Spaces alone do not count."); return; }
     if (recurrence !== "none" && !dueDate) { setError("Choose a due date for a repeating quest."); return; }
+    if (recurrence === "weekdays" && !repeatDays?.length) { setError("Choose at least one day to repeat this quest."); return; }
     if (objectiveDescription.trim() && objectives.length >= 50) { setError("A quest can have at most 50 objectives."); return; }
     // An objective typed but not yet added is saved too.
     const savedObjectives = objectiveDescription.trim()
       ? [...objectives, { id: createQuestId(), description: objectiveDescription.trim(), isComplete: false }]
       : objectives;
-    onSave({ questName, description, section, icon, objectives: savedObjectives, dueDate, priority, difficulty, recurrence });
+    onSave({ questName, description, section, icon, objectives: savedObjectives, dueDate, priority, difficulty, recurrence,
+      repeatDays: recurrence === "weekdays" ? repeatDays : null,
+      repeatEvery: recurrence === "interval" ? repeatEvery : null,
+    });
   }
 
   const errorId = error ? "form-error" : undefined;
@@ -119,15 +138,23 @@ export default function QuestForm({ editor, onSave, onCancel, onOpenMenu }: { ed
 
     <label htmlFor="quest-recurrence">Repeat</label>
     <QuestDropdown id="quest-recurrence" label="Repeat" value={recurrence} onOpenMenu={onOpenMenu}
-      onChange={value => setRecurrence(value as Recurrence)}
-      options={[
-        { value: "none", label: "Does not repeat" }, { value: "daily", label: "Daily" },
-        { value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" },
-      ]} />
-    <p className="form-help">Repeating quests require a date. Completing one keeps its history and creates one future quest with fresh objectives. Missed dates do not create a backlog.</p>
+      onChange={changeRecurrence}
+      options={Object.entries(RECURRENCE_LABELS).map(([value, label]) => ({ value, label }))} />
+    {recurrence === "weekdays" && <div className="repeat-days" role="group" aria-label="Repeat on">
+      {WEEKDAYS.map((name, day) => <button key={name} type="button" aria-label={name}
+        aria-pressed={repeatDays?.includes(day) ?? false} onClick={() => toggleDay(day)}>{name[0]}</button>)}
+    </div>}
+    {recurrence === "interval" && <>
+      <label htmlFor="quest-interval">Repeat interval</label>
+      <QuestDropdown id="quest-interval" label="Repeat interval" value={String(repeatEvery)} onOpenMenu={onOpenMenu}
+        onChange={value => setRepeatEvery(Number(value))}
+        options={[2, 3, 4, 5, 6, 7].map(days => ({ value: String(days), label: `Every ${days} days` }))} />
+    </>}
+    <p className="form-help">Repeating quests require a date. The first quest can be due on any day, even one you didn’t choose for repeats. Completing one keeps its history and creates one future quest with fresh objectives. Missed dates do not create a backlog.</p>
 
-    {error && <p id="form-error" role="alert">{error}</p>}
     <div className="actions">
+      {/* In here because the bar stays on screen on a phone, wherever the form is scrolled. */}
+      {error && <p id="form-error" role="alert">{error}</p>}
       <button className="red-button" type="submit">{quest ? "Save changes" : "Accept quest"}</button>
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>

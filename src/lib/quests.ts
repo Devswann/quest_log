@@ -28,8 +28,12 @@ export const DIFFICULTIES: { value: Difficulty; label: string }[] = [
   { value: "medium", label: "Medium" },
   { value: "hard", label: "Hard" },
 ];
-export type Recurrence = "none" | "daily" | "weekly" | "monthly";
-export const RECURRENCE_LABELS: Record<Recurrence, string> = { none: "Does not repeat", daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+export const RECURRENCE_LABELS = {
+  none: "Does not repeat", daily: "Daily", weekly: "Weekly", monthly: "Monthly",
+  weekdays: "On chosen days", interval: "Every few days",
+};
+export type Recurrence = keyof typeof RECURRENCE_LABELS;
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export type QuestView = "active" | "completed" | "archived" | "today" | "upcoming" | "overdue";
 export type QuestFilters = {
   view: QuestView;
@@ -61,6 +65,8 @@ export type Quest = {
   difficulty: Difficulty | null;
   isArchived: boolean;
   recurrence: Recurrence;
+  repeatDays: number[] | null;
+  repeatEvery: number | null;
   nextOccurrenceId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -69,6 +75,10 @@ export type Quest = {
 
 export const MAX_QUESTS = 10000;
 export const UNKNOWN_TIME = "1970-01-01T00:00:00.000Z";
+
+function isRecurrence(value: unknown): value is Recurrence {
+  return typeof value === "string" && Object.hasOwn(RECURRENCE_LABELS, value);
+}
 
 function isTimestamp(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -89,6 +99,8 @@ export const starterQuests: Quest[] = [{
   difficulty: null,
   isArchived: false,
   recurrence: "none",
+  repeatDays: null,
+  repeatEvery: null,
   nextOccurrenceId: null,
   createdAt: UNKNOWN_TIME,
   updatedAt: UNKNOWN_TIME,
@@ -111,10 +123,16 @@ export function questKind(quest: Quest): QuestKind {
   return quest.difficulty ?? "medium";
 }
 
+export function repeatLabel(quest: Quest): string {
+  if (quest.repeatDays) return quest.repeatDays.map(day => WEEKDAYS[day].slice(0, 3)).join(", ");
+  if (quest.repeatEvery) return `Every ${quest.repeatEvery} days`;
+  return RECURRENCE_LABELS[quest.recurrence];
+}
+
 // Text that goes with the color, so color never carries meaning alone: "Daily · Hard", "Easy", "Quest".
 export function questKindLabel(quest: Quest): string {
   const difficulty = DIFFICULTIES.find(item => item.value === quest.difficulty)?.label;
-  if (quest.recurrence !== "none") return [RECURRENCE_LABELS[quest.recurrence], difficulty].filter(Boolean).join(" · ");
+  if (quest.recurrence !== "none") return [repeatLabel(quest), difficulty].filter(Boolean).join(" · ");
   return difficulty ?? "Quest";
 }
 
@@ -147,8 +165,8 @@ export function filterQuests(quests: Quest[], filters: QuestFilters, today: stri
 
 // A completed repeating quest produces one future occurrence, never a backlog.
 // Monthly dates clamp to the last valid day (Jan 31 → Feb 28).
-export function nextQuestDate(date: string, recurrence: Recurrence, today: string): string {
-  const base = date > today ? date : today;
+export function nextQuestDate({ dueDate, recurrence, repeatDays, repeatEvery }: Quest, today: string): string {
+  const base = dueDate && dueDate > today ? dueDate : today;
   const next = new Date(`${base}T12:00:00Z`);
   if (recurrence === "monthly") {
     const day = next.getUTCDate();
@@ -156,7 +174,14 @@ export function nextQuestDate(date: string, recurrence: Recurrence, today: strin
     next.setUTCMonth(next.getUTCMonth() + 1);
     const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
     next.setUTCDate(Math.min(day, lastDay));
-  } else next.setUTCDate(next.getUTCDate() + (recurrence === "weekly" ? 7 : 1));
+  } else if (repeatDays) {
+    const weekday = next.getUTCDay();
+    const target = repeatDays.find(day => day > weekday) ?? repeatDays[0] + 7;
+    next.setUTCDate(next.getUTCDate() + target - weekday);
+  } else {
+    const days = repeatEvery ?? (recurrence === "weekly" ? 7 : 1);
+    next.setUTCDate(next.getUTCDate() + days);
+  }
   const value = next.toISOString().slice(0, 10);
   if (!isValidDate(value)) throw new Error("Next date exceeds the supported calendar range");
   return value;
@@ -178,7 +203,7 @@ export function completeQuest(quests: Quest[], id: string, today: string, now: s
     const occurrence = {
       ...quest, id: successor, createdAt: next?.createdAt ?? now, importedAt: null,
       updatedAt: restore ? updatedAt : UNKNOWN_TIME,
-      dueDate: nextQuestDate(quest.dueDate ?? today, quest.recurrence, today),
+      dueDate: nextQuestDate(quest, today),
       objectives: quest.objectives.map(item => ({ ...item, isComplete: false })),
     };
     if (next) updated[quests.indexOf(next)] = occurrence;
@@ -257,6 +282,8 @@ export function decodeQuests(raw: string): Quest[] {
     const difficulty = "difficulty" in quest ? quest.difficulty : null;
     const isArchived = "isArchived" in quest ? quest.isArchived : false;
     const recurrence = "recurrence" in quest ? quest.recurrence : "none";
+    const repeatDays = quest.repeatDays ?? null;
+    const repeatEvery = quest.repeatEvery ?? null;
     const nextOccurrenceId = "nextOccurrenceId" in quest ? quest.nextOccurrenceId : null;
     const createdAt = "createdAt" in quest ? quest.createdAt : UNKNOWN_TIME;
     const updatedAt = "updatedAt" in quest ? quest.updatedAt : UNKNOWN_TIME;
@@ -269,7 +296,16 @@ export function decodeQuests(raw: string): Quest[] {
     if (priority !== "low" && priority !== "normal" && priority !== "high") throw new Error("Invalid quest priority");
     if (difficulty !== null && difficulty !== "easy" && difficulty !== "medium" && difficulty !== "hard") throw new Error("Invalid quest difficulty");
     if (typeof isArchived !== "boolean") throw new Error("Invalid archive status");
-    if (recurrence !== "none" && recurrence !== "daily" && recurrence !== "weekly" && recurrence !== "monthly") throw new Error("Invalid recurrence");
+    if (!isRecurrence(recurrence)) throw new Error("Invalid recurrence");
+    if (recurrence === "weekdays") {
+      if (!Array.isArray(repeatDays) || !repeatDays.length || repeatDays.length > 7 ||
+        !repeatDays.every((day, i) => Number.isInteger(day) && day >= 0 && day <= 6 && (i === 0 || day > repeatDays[i - 1]))) {
+        throw new Error("Invalid repeat days");
+      }
+    } else if (repeatDays !== null) throw new Error("Unexpected repeat days");
+    if (recurrence === "interval") {
+      if (!Number.isInteger(repeatEvery) || repeatEvery < 2 || repeatEvery > 7) throw new Error("Invalid repeat interval");
+    } else if (repeatEvery !== null) throw new Error("Unexpected repeat interval");
     if (recurrence !== "none" && !dueDate) throw new Error("Repeating quests require a date");
     if (nextOccurrenceId !== null && (typeof nextOccurrenceId !== "string" || !nextOccurrenceId || nextOccurrenceId === quest.id)) throw new Error("Invalid next occurrence");
     const objectiveIds = new Set<string>();
@@ -280,7 +316,7 @@ export function decodeQuests(raw: string): Quest[] {
       objectiveIds.add(objective.id);
     }
     ids.add(quest.id);
-    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, nextOccurrenceId, createdAt, updatedAt, importedAt });
+    quests.push({ id: quest.id, questName: quest.questName, description: quest.description, section: quest.section, icon: icon as QuestIcon, isComplete: quest.isComplete, objectives, dueDate, priority, difficulty, isArchived, recurrence, repeatDays, repeatEvery, nextOccurrenceId, createdAt, updatedAt, importedAt });
   }
   return quests;
 }

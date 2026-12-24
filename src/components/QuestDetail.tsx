@@ -1,6 +1,6 @@
 import { Ref } from "react";
 import { formatQuestDate, shortQuestDate } from "@/lib/dates";
-import { objectiveProgress, Quest, questKind, questKindLabel } from "@/lib/quests";
+import { objectiveProgress, Quest, questKind, questKindLabel, repeatLabel } from "@/lib/quests";
 
 export function QuestDetail({ quest, today, isPhone, headingRef, onToggleComplete, onToggleObjective, onEdit, onArchive, onRestore }: {
   quest: Quest;
@@ -34,7 +34,7 @@ export function QuestDetail({ quest, today, isPhone, headingRef, onToggleComplet
 
     {!isPhone && quest.dueDate && <p className="quest-date"><span aria-hidden="true">◆</span> Quest date: <time dateTime={quest.dueDate}>{formatQuestDate(quest.dueDate)}</time></p>}
     {isOverdue && <p className="overdue-label">Overdue — this quest is still waiting for you.</p>}
-    {quest.recurrence !== "none" && <p className="form-help">Repeats {quest.recurrence}.{quest.nextOccurrenceId ? " Its next occurrence has already been created." : " Completing this occurrence schedules the next one."}</p>}
+    {quest.recurrence !== "none" && <p className="form-help">Repeats {quest.recurrence === "weekdays" ? `on ${repeatLabel(quest)}` : repeatLabel(quest).toLowerCase()}.{quest.nextOccurrenceId ? " Its next occurrence has already been created." : " Completing this occurrence schedules the next one."}</p>}
 
     {progress.total > 0 && <section className="objectives" aria-labelledby="objectives-heading">
       <h3 id="objectives-heading">Objectives <span>{progress.complete}/{progress.total}</span></h3>
