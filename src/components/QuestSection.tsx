@@ -15,6 +15,7 @@ import { useBackButton } from "@/hooks/useBackButton";
 import { usePhoneLayout } from "@/hooks/usePhoneLayout";
 import { useJournal } from "@/hooks/useJournal";
 import { useSync } from "@/hooks/useSync";
+import { useAppUpdate } from "@/hooks/useAppUpdate";
 import HomeServer from "./HomeServer";
 import { useToday } from "@/hooks/useToday";
 import { completeQuest, editTime, MAX_QUESTS, undoImport as revertImport, filterQuests, INITIAL_FILTERS, Quest, QuestFilters, undoCompletion } from "@/lib/quests";
@@ -25,6 +26,7 @@ export default function QuestSection() {
   const journal = useJournal();
   const { quests, save: saveChanges, status: storage, settings } = journal;
   const sync = useSync(journal);
+  const update = useAppUpdate(storage === "ready" && !settings.rejected ? settings.address : "");
   const [serverOpen, setServerOpen] = useState(false);
   const today = useToday();
   const isPhone = usePhoneLayout();
@@ -242,6 +244,13 @@ export default function QuestSection() {
         <span className="edition">VOLUME I</span>
       </header>
 
+      <p className="visually-hidden" role="status">{update.announcement}</p>
+      {update.offered && <div className={`undo-notice update-notice${update.error ? " has-error" : ""}`} inert={phonePanelOpen}>
+        <p>{update.message}</p>
+        {/* Stays in place while downloading so keyboard focus isn't lost. */}
+        <button aria-disabled={update.busy} onClick={update.install}>{update.error ? "Retry" : "Update"}</button>
+        {!update.busy && <button onClick={update.later}>Later</button>}
+      </div>}
       {isPhone
         ? <div inert={phonePanelOpen} className="phone-list-bar-slot"><PhoneListBar onOpenMenu={setMenu} quests={quests} filters={filters} today={today} matchCount={visibleQuests.length} onFilters={changeFilters} onOpenOptions={() => setOptionsOpen(true)} onClearFilters={() => changeFilters({ ...INITIAL_FILTERS, view: filters.view, sort: filters.sort })} /></div>
         : <>

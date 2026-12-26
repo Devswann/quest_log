@@ -30,6 +30,15 @@ Use `pnpm dev` for development, or `pnpm build` followed by `pnpm start` for pro
 9. Open Priority in Options. The bottom sheet should focus and check the current choice. Press Back to return to Options, then reopen Priority and choose High. Tap Done and check that only high-priority quests show. In a half-filled new quest, open Repeat and press Back. The draft should stay intact.
 10. At 360px wide, check that all seven weekday buttons fit in one row and that selected days are underlined. Switch to Every few days and choose Every 3 days from the bottom sheet. Save and check the repeat label in the list and details.
 
+## Android updates
+
+Use an emulator and a throwaway server. Put a higher-version APK signed with the installed app's key at `updates/<version>.apk` beside the test database, then write `updates/update.json` with that version, for example `{"version":"1.1.1"}`.
+
+1. Open the connected app. Check the version at the top, tap Later and confirm the offer stays hidden until the app returns to the foreground.
+2. Tap Update, allow installs from Quest Log if asked, watch progress and confirm Android's installer. Reopen the app and check that quests and the connection survived. The same or an older version should produce no banner.
+3. With a newer offer, substitute a truncated file, another package or a differently signed build. Expect Retry without an installer. Cancel a valid install and check the Samsung Auto Blocker reminder.
+4. Disconnect, stop the test server or remove the manifest. Opening the app should show no update message. Check the PC browser never offers an APK.
+
 ## Sync on two devices
 
 1. Use a disposable local server and test token. Open its page on the PC and choose Home server. On the phone use Options → Home server. Check the suggested PC address, enter the phone address and connect both devices. Verify both journals merge and the untouched starter disappears.

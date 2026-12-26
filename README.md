@@ -86,15 +86,63 @@ In Android Studio, pick your phone and press Run. To get a file you can copy to 
 
 Connect through Options as described above. Export backup is expected to need native file sharing on Android (Phase 4). Use the PC browser for JSON downloads.
 
+### Releasing the Android app
+
+Deploy the server with the update routes first. Anyone on the LAN can read the version and APK. Keep credentials and private data out of the app. Use the same release key for every update and back it up separately. Losing it prevents in-place updates, and the app rejects a file signed with any other key.
+
+On Windows, set `JAVA_HOME` to Android Studio's JDK and `ANDROID_HOME` to the SDK if it is outside the default location. Install SDK Build Tools and Windows OpenSSH. Keep these three private files in `%USERPROFILE%\.quest-log\` outside the repository, readable only by your account. Replace all placeholders.
+
+**signing.json** is read by Gradle. Use an absolute path with forward slashes. Debug builds work without this file.
+
+```json
+{
+  "storeFile": "<absolute-path-outside-repo>/release.jks",
+  "storePassword": "<store-password>",
+  "keyAlias": "<key-alias>",
+  "keyPassword": "<key-password>"
+}
+```
+
+**release.json** pins the expected SHA-256 certificate fingerprint. Read it independently with `keytool -list -v -keystore "<keystore-path>" -alias "<key-alias>"` and remove colons. Use an absolute Compose project directory without spaces.
+
+```json
+{
+  "host": "<ssh-alias>",
+  "composeDir": "/<path-to-repository>",
+  "certificate": "<64-hex-digits>"
+}
+```
+
+**ssh_config** supplies the connection options for both SSH and SCP. Verify the host key in advance. The account needs Docker access and a writable home directory on the server.
+
+```text
+Host <ssh-alias>
+    HostName <server-address>
+    User <ssh-user>
+    Port <ssh-port>
+    IdentityFile <private-key-path>
+    StrictHostKeyChecking yes
+```
+
+The first signed build needs a manual install. A debug build signed by another key cannot be upgraded in place. Before removing it, confirm **Synced**, verify the quests on the PC and export a backup there. Uninstalling erases local data and connection settings. Install the signed APK and reconnect.
+
+#### Release checklist
+
+1. Increase `version` in `package.json` for each release. The script stops if that version or a newer one is already published. Use major.minor.patch with minor and patch below 100. Android uses major × 10000 + minor × 100 + patch. Fix a bad release with a higher version.
+2. Run the emulator checks below. Run `pnpm release:android` to test, type-check, lint, build the server and UI, copy the UI into Android, build the release APK and verify its signer. Check the version and destination. Only typing `yes` uploads. Decline to keep just the local `android/app/build/outputs/apk/release/app-release.apk`.
+3. The script stages the file in the SSH account's home folder. The running Compose service writes it under `/data/updates` as UID 1000, verifies the transferred bytes and renames the APK before replacing `update.json`. Older APKs remain on disk. Only the current version is served.
+4. On home Wi-Fi, open Quest Log. On Samsung, temporarily turn off **Settings → Security and privacy → Auto Blocker**. Choose **Update**, allow installs from Quest Log if prompted, return and confirm Android's installer. Google Play Protect may stop a file it hasn't seen before: choose **Scan app**, or open **More details** to install without sending it to Google. **Turn Auto Blocker back on immediately, even if the install fails.**
+5. Reopen the app. Check the quests, connection and sync on the phone and confirm the banner is gone.
+
 ### Phone UI tests
 
-Four [Maestro](https://maestro.dev/) tests in `.maestro/` drive the real Android app on an emulator, against a throwaway server on this PC. Your home server and its quests are never touched. They cover the places where the app meets Android: first connect with the local network permission, offline changes that survive a restart and sync later, syncing when you return to the app, and filtering with the app's own menus.
+Five [Maestro](https://maestro.dev/) tests in `.maestro/` drive the real Android app on an emulator, against a throwaway server on this PC. Your home server and its quests are never touched. They cover the places where the app meets Android: first connect with the local network permission, offline changes that survive a restart and sync later, syncing when you return to the app, filtering with the app's own menus, and installing an update offered by the server.
 
 One-time setup on the PC:
 1. Install Maestro: download `maestro.zip` from the [latest release](https://github.com/mobile-dev-inc/maestro/releases/latest) and unzip its `maestro` folder to `%USERPROFILE%\.maestro` (so `%USERPROFILE%\.maestro\bin\maestro.bat` exists). It runs on the Java that ships with Android Studio.
 2. In Android Studio's Device Manager, create a phone with the **Android 17 (API 37)** Google Play image and a 1080 × 2316 screen at 450 dpi, the size of a Galaxy S23 Ultra at its default resolution.
 
-Each run: start that emulator, run `pnpm android:sync`, build the debug APK (in Android Studio, Build › Build App Bundle(s) / APK(s) › Build APK(s)), then run `pnpm test:android`. The tests take about 3 minutes. To run one, add its file name: `pnpm test:android 04-filter-menu.yaml`.
+Each run: start that emulator, run `pnpm android:sync`, build the debug APK (in Android Studio, Build › Build App Bundle(s) / APK(s) › Build APK(s)), then run `pnpm test:android`. The tests take about 4 minutes. The update test also builds a newer copy of the app, numbered 99.0.0, and removes it afterward. To run one, add its file name: `pnpm test:android 04-filter-menu.yaml` or `pnpm test:android update/app-update.yaml`.
 
 The script only runs on an emulator: every test clears the app's data, which would erase a real phone's quests. It turns off Maestro's usage analytics. When a test fails, Maestro saves screenshots and logs in `%USERPROFILE%\.maestro\tests\`.
 
