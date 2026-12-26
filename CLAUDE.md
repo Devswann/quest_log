@@ -17,6 +17,7 @@ The package manager is **pnpm** (version pinned in `package.json`). Never use np
 | Serve the production build locally | `pnpm start` (port 3000) |
 | Android: rebuild UI and copy into the app | `pnpm android:sync` |
 | Android: open the project in Android Studio | `pnpm android:open` |
+| Windows: check, sign and verify the APK, then ask before publishing (README setup) | `pnpm release:android` |
 | Unit tests | `pnpm test` |
 | Phone UI tests (Maestro, emulator only; build the debug APK first, see README) | `pnpm test:android` |
 | Type check | `pnpm typecheck` |

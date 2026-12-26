@@ -157,6 +157,9 @@ progress::-moz-progress-bar { background: #e7b63f; border-radius: 3px; }
 .import-preview input { width: 20px; min-height: 20px; flex-shrink: 0; }
 .undo-notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; background: #513817; color: #fff0c5; }
 .undo-notice p { flex: 1 1 240px; font-size: .85rem; }
+.update-notice p { flex-basis: 120px; }
+.update-notice.has-error p { flex-basis: 100%; }
+.update-notice [aria-disabled=true] { opacity: .6; }
 .overdue-label { color: #74210e; font-weight: bold; margin: 14px 0; }
 .form-help { color: #5d391b; font-size: .85rem; margin-top: 12px; line-height: 1.6; }
 .icon-picker { border: 0; margin: 22px 0; padding: 0; }

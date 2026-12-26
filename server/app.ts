@@ -1,11 +1,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { openAsBlob } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { addedOrder, decodeQuests, encodeQuests, type Quest } from "@/lib/quests";
 import pkg from "../package.json";
-import { readQuests, sync } from "./db";
+import { decodeUpdate } from "@/lib/updates";
+import { databasePath, readQuests, sync } from "./db";
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest();
@@ -22,6 +26,26 @@ export function createApp(db: DatabaseSync, token: string) {
     allowMethods: ["GET", "POST"],
   }));
   app.get("/api/v1/health", c => c.json({ ok: true, version: pkg.version }));
+  const updates = join(dirname(databasePath), "updates");
+  // Only the published manifest selects a file. Neither route accepts a path from the client.
+  app.on("GET", ["/api/v1/update", "/api/v1/update.apk"], async c => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const details = decodeUpdate(JSON.parse(await readFile(join(updates, "update.json"), "utf8")));
+      if (!details) return c.notFound();
+      const path = join(updates, details.version + ".apk");
+      const info = await stat(path);
+      if (!info.isFile() || !info.size) return c.notFound();
+      if (c.req.path === "/api/v1/update") return c.json({ version: details.version });
+      const file = await openAsBlob(path);
+      return c.body(file.stream(), 200, {
+        "Content-Type": "application/vnd.android.package-archive",
+        "Content-Length": String(info.size),
+      });
+    } catch {
+      return c.notFound();
+    }
+  });
   app.use("/api/v1/*", async (c, next) => {
     // Hash both values so the constant-time comparison always has equal-length inputs.
     if (!timingSafeEqual(expected, digest(c.req.header("Authorization") ?? ""))) {

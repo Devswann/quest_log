@@ -1,0 +1,58 @@
+# The home server has a newer version: the banner offers it, and installing it keeps the quests and connection.
+# The runner publishes the newer version (99.0.0) before starting this test.
+appId: com.devswann.questlog
+---
+- launchApp:
+    clearState: true
+- tapOn: "New quest"
+- tapOn: "Quest name.*"
+- inputText: "Survive the update"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Accept quest"
+- tapOn: "Accept quest"
+- runFlow: ../common/connect.yaml
+- extendedWaitUntil:
+    visible: "Version ${VERSION} is ready"
+    timeout: 20000
+- tapOn: "Update"
+# Declining the install permission keeps the explanation on screen.
+- extendedWaitUntil:
+    visible: "Allow from this source"
+    timeout: 15000
+- back
+- assertVisible: "Install didn.t finish.*Auto Blocker.*"
+- tapOn: "Retry"
+- tapOn: "Allow from this source"
+- back
+# Canceling Android's installer keeps it too.
+- extendedWaitUntil:
+    visible: "Update this app.*"
+    timeout: 30000
+- tapOn: "Cancel"
+- assertVisible: "Install didn.t finish.*Auto Blocker.*"
+- tapOn: "Retry"
+- extendedWaitUntil:
+    visible: "Update this app.*"
+    timeout: 30000
+- tapOn: "Update"
+# Android closes the app to install, then reopens it. Launching it here would cancel the install.
+- extendedWaitUntil:
+    visible: "Options"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible: "Checking update.*"
+    timeout: 60000
+- assertNotVisible: "Install didn.t finish.*"
+# The quest and the connection survived. The runner checks the installed version afterward.
+- extendedWaitUntil:
+    visible: "Complete Survive the update"
+    timeout: 20000
+- tapOn: "Options"
+- tapOn: "Home server"
+- extendedWaitUntil:
+    visible: "Synced"
+    timeout: 20000
+- back
+- back
+- assertNotVisible: "Version .* is ready"

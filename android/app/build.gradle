@@ -1,5 +1,24 @@
 apply plugin: 'com.android.application'
 
+// -PtestVersion builds a newer copy for the update test. Releases always use package.json.
+def appVersion = project.findProperty('testVersion')
+    ?: new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+if (!(appVersion ==~ /(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]?)){2}/)) {
+    throw new GradleException("Use major.minor.patch with minor and patch below 100")
+}
+def (major, minor, patch) = appVersion.tokenize('.').collect { it.toLong() }
+def appCode = major * 10000 + minor * 100 + patch
+if (appCode < 1 || appCode > 2100000000) throw new GradleException("Android version code out of range")
+
+def signingFile = new File(System.getProperty('user.home'), '.quest-log/signing.json')
+def keys = signingFile.isFile() ? new groovy.json.JsonSlurper().parse(signingFile) : null
+def checkSigning = tasks.register('checkReleaseSigning') {
+    doLast {
+        if (!keys) throw new GradleException("Release signing requires ~/.quest-log/signing.json. See README.")
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn(checkSigning) }
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -13,8 +32,8 @@ android {
     defaultConfig {
         applicationId "com.devswann.questlog"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appCode.intValue()
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +41,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keys) {
+            release {
+                storeFile file(keys.storeFile)
+                storePassword keys.storePassword
+                keyAlias keys.keyAlias
+                keyPassword keys.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keys) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

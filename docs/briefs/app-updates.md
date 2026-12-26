@@ -2,7 +2,7 @@
 
 - **Branch:** `app-updates` (created by Claude from `repeat-patterns`)
 - **Agent / model:** Codex, `gpt-6.3-astra`, medium reasoning (owner)
-- **Status:** Approved by the owner, December 24, 2026
+- **Status:** Reviewed (built December 25, 2026)
 
 ## Goal
 

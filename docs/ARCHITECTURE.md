@@ -45,7 +45,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D5 | **Last write wins per quest**, using `updatedAt`, with a server `revision` counter for "what changed since" | Simple and predictable for one person on two devices. Rare same-quest conflicts lose the older edit, which is acceptable here. | Built |
 | D6 | Repeating-quest occurrence IDs are **`<seriesId>.<n>`** (owner): the next after `q7f3` is `q7f3.2`, after `q7f3.3` is `q7f3.4` | If the same daily is completed on two offline devices, both create the *same* next occurrence instead of two. The shared prefix links every occurrence of one habit, which streaks need (Phase 5). | Built |
 | D7 | Access over **home Wi-Fi first**, then **Tailscale** for anywhere access and HTTPS | Wi-Fi is quickest to start. The Android app loads from `http://localhost` to avoid mixed content. Android cannot restrict HTTP to an address entered later, so the client limits HTTP to home network hosts. Android 17 also blocks the home network until the user allows it, so the app asks on Connect. Tailscale will provide private remote access. | Built for Wi-Fi, HTTPS planned |
-| D8 | A single **access token** (server env var) protects the API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Built |
+| D8 | A single **access token** (server env var) protects the journal API | Keeps others on the network from reading or changing the journal. The owner enters it once per device. | Built |
 | D9 | **Wrapped Android app with Capacitor** (instead of an installable web app) | Owner decision. A real app in the app drawer, installed from an APK; reuses all UI code; reliable on-device reminders via plugins later (Phase 5). Cost: each update means rebuilding and reinstalling the APK. | Built (project); APK build needs Android Studio |
 | D10 | Storage and API versions change only for breaking changes; additive fields go straight in | Matches how the data has grown so far without migrations. | Built |
 | D11 | **pnpm** is the package manager, version pinned in `package.json` | Owner preference. | Built |
@@ -58,6 +58,7 @@ The UI is built once as static files (`pnpm build` → `out/`). The Android app 
 | D18 | **Separate phone layout**, sharing state and rules with the PC one | Owner decision after the first phone test: the list comes first, and everything else opens over it. One set of data and handlers in `QuestSection`; only the display differs. Phone dropdowns open bottom sheets that Back closes first. PC dropdowns stay native. | Built |
 | D19 | **Phone UI tests with Maestro** on an Android 17 emulator sized like the owner's phone, against a throwaway local server | Owner decision, December 2026. The bugs that escaped unit tests and the browser were all where the app meets Android (local network permission, no focus event on reopening, offline detection). A few end-to-end flows cover those joins; most logic stays in fast unit tests. Maestro finds elements by their visible text and accessibility labels and can tap Android's own prompts; Espresso handles a web view less well. Samsung's own software still needs a check on the real phone before each release. | Built |
 | D20 | **Keep API v1 for new repeat patterns** (owner-approved exception to D10). Update the server and both clients together. | Distinct recurrence values prevent older apps from scheduling incorrect dates. An older app rejects the entire reply containing an unknown pattern, saves none of it, keeps local edits queued and retries with "Server unreachable" until updated. Sync then resumes. | Built |
+| D21 | **Offer signed Android updates from the home server** on open and return to the foreground. The owner chooses Update or Later and confirms installation with Android. | The APK is public on the LAN. HTTP can lie about availability, so the native plugin checks the package ID, higher version, match to the offer and current signing certificate before handing a private cache file to Android. The release key stays outside the project. | Built |
 
 ## 4. Code map (today)
 
@@ -70,6 +71,7 @@ The folder a file sits in says where it can run (D15).
 | `globals.css` | Theme and layout. |
 | **`src/lib/`** | Plain TypeScript, safe on browser and server. Unit-tested. |
 | `quests.ts` | Quest types, validation and defaults (`decodeQuests`), views, filters, sorting, recurrence, quest kind/color rule, merge. |
+| `updates.ts` | Checks published update details and decides whether to offer them. Shared with the server and the release script. |
 | `dates.ts` | `YYYY-MM-DD` validation, today's local date, local parsing, display formatting. |
 | `ids.ts` | UUID generation and deterministic repeat IDs. |
 | `sync.ts` | Last-write-wins comparison, address checks, request batching and response validation/application. |
@@ -77,11 +79,13 @@ The folder a file sits in says where it can run (D15).
 | `useJournal.ts`, `journal.ts` | Journal state, IndexedDB transactions and tab notifications. |
 | `useSync.ts` | Sync scheduling, status and notices. |
 | `localNetwork.ts` | Asks Android 17 and later for permission to reach the home network (native side: `LocalNetworkPlugin.java`). |
+| `useAppUpdate.ts` | Checks for an offer using `lib/updates.ts`. `AppUpdatePlugin.java` downloads, verifies and opens the installer. |
 | `useToday.ts` | Today's local date, kept fresh. |
 | `usePhoneLayout.ts` | Whether the phone layout is in use. |
 | `useBackButton.ts` | Makes Back close the screen on top before leaving the app. |
 | **`server/`** | Home server: static files + `/api/v1` (Phase 2, D3). |
-| **`.maestro/`** | Phone UI tests (D19): one flow per file, shared steps in `common/`, server checks in `scripts/`. Run by `scripts/android-ui-tests.mjs`. |
+| **`.maestro/`** | Phone UI tests (D19): one flow per file, shared steps in `common/`, server checks in `scripts/`. The update flow is in `update/` because it needs a second build. Run by `scripts/android-ui-tests.mjs`. |
+| `scripts/release-android.mjs` | Builds, checks and publishes a signed phone release (D21). |
 | **`android/`** | Generated Android project (Capacitor). Change settings in `capacitor.config.ts`; edit files here only for native features. |
 | **`src/components/`** | UI, browser only. |
 | `QuestSection.tsx` | Top-level client component. Holds interface state (selection, filters, editor, undo) and every action handler. |
@@ -163,11 +167,13 @@ Storing each quest as a JSON document means new optional fields need **no databa
 
 ### API v1
 
-Except for health and CORS preflight, requests require `Authorization: Bearer <token>`. The server requires `QUEST_LOG_TOKEN` at startup and compares fixed-length token digests in constant time. Set `QUEST_LOG_CORS_ORIGINS` to a comma-separated list of origins (default `https://localhost,http://localhost`). CORS allows `Authorization` and `Content-Type`.
+Except for health, app updates and CORS preflight, requests require `Authorization: Bearer <token>`. The server requires `QUEST_LOG_TOKEN` at startup and compares fixed-length token digests in constant time. Set `QUEST_LOG_CORS_ORIGINS` to a comma-separated list of origins (default `https://localhost,http://localhost`). CORS allows `Authorization` and `Content-Type`.
 
 | Method & path | Purpose |
 |---|---|
 | `GET /api/v1/health` | Returns `{ ok: true, version }` with the package version. No token needed. |
+| `GET /api/v1/update` | Published phone version as `{ "version": "1.1.0" }`. No token. Returns 404 without a publication. |
+| `GET /api/v1/update.apk` | Streams the APK selected by the same manifest. No token or file name parameter. Returns 404 without a publication. |
 | `POST /api/v1/sync` | Body `{ since: number, changes: Quest[] }`. Server applies each change if its `updatedAt` is newer than or equal to the stored one, then returns `{ revision, journalId, quests, ignored }`. Quests include changes after `since` plus the server copy for each ignored older edit, once per ID. |
 | `GET /api/v1/export` | Full journal in the existing backup format. |
 
@@ -202,6 +208,7 @@ Known limits: when a newer edit made elsewhere replaces one that had already syn
 - Phase 2–3: devices open `http://<server-ip>:1337` on home Wi-Fi.
 - Phase 4: install Tailscale on the server, phone and PC. `tailscale serve` gives the server an HTTPS address that works from anywhere, privately. The Android app and the PC browser then use that address.
 - Updating: pull the code on the server, then `docker compose up -d --build`.
+  - Phone releases are independent of server builds. The server reads `updates/update.json` beside the database and selects `updates/<version>.apk` from its validated version. The release script stages the APK over SSH, then the container writes it as UID 1000 and replaces the manifest last. A check spanning two releases fails safely if the APK differs from the offer. See [Releasing the Android app](../README.md#releasing-the-android-app).
 - Backups (owner): nightly via cron, the server's `backup` command writes a consistent copy with SQLite's `VACUUM INTO` and keeps the 14 newest; plus manual JSON export from the app. A second copy goes to the owner's PC (planned, set up at deployment).
 
 ## 9. Theme and quest colors (Built)
